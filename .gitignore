@@ -1,19 +1,12 @@
-# Nuxt dev/build outputs
-.output
-.data
-.nuxt
-.nitro
-.cache
-dist
-
-# Node dependencies
+# Dependencies and build output
 node_modules
+dist
 
 # Logs
 logs
 *.log
 
-# Misc
+# Editor and OS files
 .DS_Store
 .fleet
 .idea
@@ -23,6 +16,6 @@ logs
 .env.*
 !.env.example
 
-# data
+# Private data: SQLite database and SimpleFIN access URL
 data/
 .local/

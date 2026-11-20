@@ -153,11 +153,6 @@
   }
 }
 
-@utility brutal {
-  border: 2px solid var(--edge);
-  box-shadow: var(--shadow-brutal);
-}
-
 @utility kicker {
   @apply font-mono text-[10px] font-medium tracking-[0.08em] uppercase text-muted-foreground;
 }
