@@ -39,7 +39,7 @@ test('long catch-up requests stay under Bridge limit and cover the gap', async (
   db.close()
 })
 
-test('provider errors and malformed data do not mark a range as imported', async () => {
+test('provider errors with no accounts and malformed data do not mark a range as imported', async () => {
   const db = openDatabase(':memory:')
   await assert.rejects(syncLatest(db, access, now, response({ errors: ['<b>Reconnect</b>'], accounts: [] })), /Reconnect/)
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM imports').get().n, 0)
@@ -48,6 +48,45 @@ test('provider errors and malformed data do not mark a range as imported', async
   assert.throws(() => saveImport(db, bad, 1, 2, 'history'), /invalid transaction/)
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n, 0)
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM imports').get().n, 0)
+  db.close()
+})
+
+test('partial provider errors save healthy accounts and a snapshot but leave the range to be fetched again', async () => {
+  const db = openDatabase(':memory:')
+  await syncLatest(db, access, now, response(fixture()))
+  const partial = fixture()
+  partial.accounts[0].balance = '200.00'; partial.accounts[0]['balance-date'] = now + 86400
+  partial.accounts[0].transactions.push({ id: 't2', posted: now + 3600, amount: '-5.00', description: 'Lunch' })
+  partial.connections = [{ conn_id: 'c2', name: 'Other Bank' }]
+  partial.errlist = [{ code: 'con.auth', msg: 'Reauthentication required', conn_id: 'c2' }]
+  const snapshotsBefore = db.prepare('SELECT COUNT(*) AS n FROM net_worth_snapshots').get().n
+  const warnings = await syncLatest(db, access, now + 86400, response(partial))
+  assert.deepEqual(warnings, ['Other Bank: Reauthentication required'])
+  assert.equal(db.prepare('SELECT balance FROM accounts').get().balance, '200.00')
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transactions').get().n, 2)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM net_worth_snapshots').get().n, snapshotsBefore + 1)
+  assert.equal(db.prepare('SELECT MAX(end) AS end FROM imports').get().end, now + 1)
+  // Once the connection is fixed, the next sync starts from the last complete import again.
+  const windows = []
+  const clean = await syncLatest(db, access, now + 2 * 86400, async url => { windows.push(Number(url.searchParams.get('start-date'))); return new Response(JSON.stringify(fixture())) })
+  assert.deepEqual(clean, [])
+  assert.equal(windows[0], now + 1 - 5 * 86400)
+  assert.equal(db.prepare('SELECT MAX(end) AS end FROM imports').get().end, now + 2 * 86400 + 1)
+  db.close()
+})
+
+test('a partial chunk keeps later chunks from being marked imported', async () => {
+  const db = openDatabase(':memory:')
+  await syncLatest(db, access, now, response(fixture()))
+  let calls = 0
+  const warnings = await syncLatest(db, access, now + 240 * 86400, async () => {
+    const data = fixture()
+    if (++calls === 1) data.errors = ['Reconnect']
+    return new Response(JSON.stringify(data))
+  })
+  assert.ok(calls > 1)
+  assert.deepEqual(warnings, ['Reconnect'])
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM imports').get().n, 1)
   db.close()
 })
 

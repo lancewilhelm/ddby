@@ -57,19 +57,30 @@ export async function fetchAccounts(value, start, end, fetcher = fetch) {
   let data
   try { data = await response.json() } catch { throw new Error('SimpleFIN returned an invalid response.') }
   if (!data || !Array.isArray(data.accounts)) throw new Error('SimpleFIN returned an invalid account list.')
+  const warnings = providerWarnings(data)
+  // SimpleFIN still returns healthy accounts when some connections fail. Only a response with nothing usable is fatal.
+  if (warnings.length && !data.accounts.length) throw new Error(`SimpleFIN reported: ${warnings.join('; ')}`)
+  return { ...data, warnings }
+}
+export function providerWarnings(data) {
+  const connections = new Map((Array.isArray(data.connections) ? data.connections : []).map(connection => [connection.conn_id, connection]))
   const errors = [...(Array.isArray(data.errors) ? data.errors : []), ...(Array.isArray(data.errlist) ? data.errlist : [])]
-  if (errors.length) {
-    const messages = errors.map(error => typeof error === 'string' ? error : (error?.msg || error?.message || error?.description || JSON.stringify(error))).map(message => String(message).replace(/<[^>]*>/g, '').slice(0, 400))
-    throw new Error(`SimpleFIN reported: ${messages.join('; ')}`)
-  }
-  return data
+  return errors.map(error => {
+    const text = typeof error === 'string' ? error : (error?.msg || error?.message || error?.description || JSON.stringify(error))
+    const message = String(text).replace(/<[^>]*>/g, '').trim().slice(0, 400)
+    const connection = typeof error === 'object' && error ? connections.get(error.conn_id) : null
+    const name = connection?.org_name || connection?.name
+    return name && !message.includes(name) ? `${name}: ${message}` : message
+  })
 }
 
 function accountKey(account) {
   // v1 account ids are unique within their organization; v2 ids within a connection.
   return JSON.stringify([account.conn_id || account.org?.['sfin-url'] || account.org?.domain || 'unknown', account.id])
 }
-export function saveImport(db, data, start, end, kind, now = Math.floor(Date.now() / 1000)) {
+// recordRange=false saves accounts and transactions without marking the range imported, so a later
+// request covers it again once failing connections are fixed.
+export function saveImport(db, data, start, end, kind, { now = Math.floor(Date.now() / 1000), recordRange = true } = {}) {
   const connections = new Map((data.connections || []).map(connection => [connection.conn_id, connection]))
   const accountStmt = db.prepare(`INSERT INTO accounts VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(key) DO UPDATE SET name=excluded.name, institution=excluded.institution, currency=excluded.currency,
@@ -92,7 +103,7 @@ export function saveImport(db, data, start, end, kind, now = Math.floor(Date.now
         transactionStmt.run(key, transaction.id, transaction.posted, transaction.transacted_at ?? null, transaction.amount, transaction.description)
       }
     }
-    db.prepare('INSERT INTO imports (start,end,kind,completed_at) VALUES (?,?,?,?)').run(start, end, kind, now)
+    if (recordRange) db.prepare('INSERT INTO imports (start,end,kind,completed_at) VALUES (?,?,?,?)').run(start, end, kind, now)
     recordNetWorthSnapshot(db, kind === 'sync' ? 'sync' : 'history_import')
     db.exec('COMMIT')
   } catch (error) { db.exec('ROLLBACK'); throw error }
@@ -100,21 +111,25 @@ export function saveImport(db, data, start, end, kind, now = Math.floor(Date.now
 
 export async function importRange(db, value, start, end, kind, fetcher = fetch) {
   // Bridge limits each request to 90 days. Five days of overlap catches late postings.
+  // Imported coverage must stay contiguous, so after a partial chunk no later chunk is recorded either.
+  const warnings = new Set()
   let cursor = start
   while (cursor < end) {
     const chunkEnd = Math.min(cursor + 85 * DAY, end)
     const data = await fetchAccounts(value, cursor, chunkEnd, fetcher)
-    saveImport(db, data, cursor, chunkEnd, kind)
+    data.warnings.forEach(warning => warnings.add(warning))
+    saveImport(db, data, cursor, chunkEnd, kind, { recordRange: !warnings.size })
     cursor = chunkEnd
   }
+  return [...warnings]
 }
 export async function syncLatest(db, value, now = Math.floor(Date.now() / 1000), fetcher = fetch) {
   const latest = db.prepare('SELECT MAX(end) AS end FROM imports').get().end
   const start = latest == null ? monthBefore(now) : latest - 5 * DAY
-  await importRange(db, value, start, now + 1, 'sync', fetcher)
+  return importRange(db, value, start, now + 1, 'sync', fetcher)
 }
 export async function importOlder(db, value, now = Math.floor(Date.now() / 1000), fetcher = fetch) {
   const oldest = db.prepare('SELECT MIN(start) AS start FROM imports').get().start
   if (oldest == null) throw new Error('Sync your accounts before importing older history.')
-  await importRange(db, value, monthBefore(oldest), Math.min(oldest + 5 * DAY, now + 1), 'history', fetcher)
+  return importRange(db, value, monthBefore(oldest), Math.min(oldest + 5 * DAY, now + 1), 'history', fetcher)
 }

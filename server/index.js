@@ -79,9 +79,8 @@ app.post('/api/:action(sync|history)', async (req, res) => {
   if (!value) return res.status(400).json({ error: 'SimpleFIN is not configured. Follow the setup instructions in the README.' })
   syncing = true
   try {
-    if (req.params.action === 'sync') await syncLatest(db, value)
-    else await importOlder(db, value)
-    res.json({ ok: true })
+    const warnings = req.params.action === 'sync' ? await syncLatest(db, value) : await importOlder(db, value)
+    res.json({ ok: true, warnings })
   } catch (error) { res.status(502).json({ error: error.message || 'Import failed.' }) }
   finally { syncing = false }
 })

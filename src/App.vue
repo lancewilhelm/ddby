@@ -1,9 +1,9 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
-import { CircleAlert, Landmark, LayoutDashboard, Moon, Sun, WalletCards, X } from '@lucide/vue'
+import { CircleAlert, Landmark, TriangleAlert, LayoutDashboard, Moon, Sun, WalletCards, X } from '@lucide/vue'
 import { toast } from 'vue-sonner'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -15,6 +15,7 @@ const overview = ref({ accounts: [], imports: [], transactionCount: 0, configure
 const loading = ref(true)
 const busy = ref('')
 const error = ref('')
+const warnings = ref([])
 const savedTheme = localStorage.getItem('ddby-theme') ?? localStorage.getItem('ledger-theme')
 const dark = ref(savedTheme === 'dark' || (!savedTheme && matchMedia('(prefers-color-scheme: dark)').matches))
 watch(dark, value => { document.documentElement.classList.toggle('dark', value); localStorage.setItem('ddby-theme', value ? 'dark' : 'light') }, { immediate: true })
@@ -46,11 +47,12 @@ async function deleteManualAccount(accountKey) {
   try { await loadOverview() } catch { error.value = 'Account deleted, but the overview could not refresh. Reload the page to try again.' }
 }
 async function run(action) {
-  busy.value = action; error.value = ''
+  busy.value = action; error.value = ''; warnings.value = []
   try {
-    await api(`/api/${action}`, { method: 'POST' })
+    const result = await api(`/api/${action}`, { method: 'POST' })
     await loadOverview()
-    toast.success(action === 'sync' ? 'Your accounts are up to date.' : 'Another month of history has been requested.')
+    if (result.warnings?.length) warnings.value = result.warnings
+    else toast.success(action === 'sync' ? 'Your accounts are up to date.' : 'Another month of history has been requested.')
   } catch (e) {
     error.value = e.message
     // Earlier chunks may have succeeded even if a later request failed.
@@ -122,6 +124,17 @@ const navClass = active => [
             <CircleAlert />
             <AlertDescription>{{ error }}</AlertDescription>
             <Button variant="ghost" size="icon-sm" class="absolute top-2 right-2 text-current" aria-label="Dismiss" @click="error = ''"><X /></Button>
+          </Alert>
+          <Alert v-if="warnings.length" variant="warning" class="mb-6 pr-12">
+            <TriangleAlert />
+            <AlertTitle>Some connections didn't sync</AlertTitle>
+            <AlertDescription>
+              <p>The accounts that worked were updated. Accounts on these connections keep their last known balance and will catch up on the next sync once they're fixed in SimpleFIN Bridge.</p>
+              <ul class="mt-1 list-disc pl-5">
+                <li v-for="warning in warnings" :key="warning">{{ warning }}</li>
+              </ul>
+            </AlertDescription>
+            <Button variant="ghost" size="icon-sm" class="absolute top-2 right-2 text-current" aria-label="Dismiss" @click="warnings = []"><X /></Button>
           </Alert>
 
           <RouterView v-slot="{ Component }">
