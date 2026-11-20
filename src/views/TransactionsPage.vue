@@ -1,0 +1,152 @@
+<script setup>
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from '@lucide/vue'
+import { date, amount } from '../format.js'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+
+const props = defineProps({ overview: { type: Object, required: true } })
+const emit = defineEmits(['error'])
+const transactions = ref([])
+const count = ref(0)
+const offset = ref(0)
+const search = ref('')
+const account = ref('')
+const direction = ref('')
+const month = ref('')
+const activeFilters = computed(() => [account.value, direction.value, month.value].filter(Boolean).length)
+// Reka's Select can't use '' as an item value, so 'all' stands in for "no filter".
+const ALL = 'all'
+const allAware = source => computed({ get: () => source.value || ALL, set: value => { source.value = value === ALL ? '' : value } })
+const accountChoice = allAware(account)
+const directionChoice = allAware(direction)
+const incoming = item => Number(item.amount) > 0
+let requestNumber = 0
+let timer
+async function loadTransactions() {
+  const request = ++requestNumber
+  const params = new URLSearchParams({ search: search.value, account: account.value, direction: direction.value, month: month.value, offset: String(offset.value) })
+  try {
+    const response = await fetch(`/api/transactions?${params}`)
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Something went wrong.')
+    if (request === requestNumber) { transactions.value = result.transactions; count.value = result.count }
+  } catch (error) { if (request === requestNumber) emit('error', error.message) }
+}
+watch([search, account, direction, month], () => { offset.value = 0; clearTimeout(timer); timer = setTimeout(loadTransactions, 200) })
+watch(offset, loadTransactions)
+function clearFilters() { search.value = ''; account.value = ''; direction.value = ''; month.value = '' }
+onMounted(loadTransactions)
+onUnmounted(() => { clearTimeout(timer); requestNumber++ })
+</script>
+
+<template>
+  <section class="space-y-5">
+    <div>
+      <div class="kicker">The receipts</div>
+      <h1 class="mt-1.5 flex items-center gap-2 text-[28px] font-bold tracking-[-0.04em]">Transactions <Badge variant="violet">{{ overview.transactionCount.toLocaleString() }}</Badge></h1>
+      <p class="mt-1 text-sm text-muted-foreground">Every little move, all in one place.</p>
+    </div>
+
+    <Card class="gap-0 overflow-hidden py-0">
+      <div class="flex flex-wrap items-center justify-between gap-3 p-4">
+        <div class="relative min-w-0 flex-1 sm:max-w-xs">
+          <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input v-model="search" placeholder="Search transactions" aria-label="Search transactions" class="px-9" />
+          <Button v-if="search" variant="ghost" size="icon-xs" class="absolute top-1/2 right-2 -translate-y-1/2" aria-label="Clear search" @click="search = ''"><X /></Button>
+        </div>
+
+        <Popover>
+          <PopoverTrigger as-child>
+            <Button variant="outline">
+              <SlidersHorizontal /> Filters
+              <Badge v-if="activeFilters" variant="lime" class="min-w-5 rounded-full px-1">{{ activeFilters }}</Badge>
+              <ChevronDown class="opacity-60" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" class="grid w-80 gap-4">
+            <div class="grid gap-1.5">
+              <Label for="filter-account">Account</Label>
+              <Select v-model="accountChoice">
+                <SelectTrigger id="filter-account" class="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem :value="ALL">All accounts</SelectItem>
+                  <SelectItem v-for="item in overview.accounts" :key="item.key" :value="item.key">{{ item.name }}<template v-if="item.institution"> · {{ item.institution }}</template></SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="grid gap-1.5">
+              <Label for="filter-direction">Type</Label>
+              <Select v-model="directionChoice">
+                <SelectTrigger id="filter-direction" class="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem :value="ALL">All transactions</SelectItem>
+                  <SelectItem value="in">Money in</SelectItem>
+                  <SelectItem value="out">Money out</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="grid gap-1.5">
+              <Label for="filter-month">Month</Label>
+              <Input id="filter-month" v-model="month" type="month" />
+            </div>
+            <Button variant="link" size="sm" class="justify-self-start px-0" :disabled="!activeFilters" @click="clearFilters">Clear filters</Button>
+          </PopoverContent>
+        </Popover>
+      </div>
+
+      <Table>
+        <TableHeader>
+          <TableRow class="hover:bg-transparent">
+            <TableHead class="w-[40%] pl-5">Transaction</TableHead>
+            <TableHead>Account</TableHead>
+            <TableHead>Date</TableHead>
+            <TableHead class="pr-5 text-right">Amount</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="item in transactions" :key="`${item.account_key}-${item.id}`">
+            <TableCell class="pl-5">
+              <div class="flex min-w-52 items-center gap-3">
+                <span :class="['grid size-9 flex-none place-items-center rounded-lg', incoming(item) ? 'bg-success text-success-ink' : 'bg-violet-soft text-violet-ink']">
+                  <ArrowDownLeft v-if="incoming(item)" class="size-4" /><ArrowUpRight v-else class="size-4" />
+                </span>
+                <span class="grid gap-0.5">
+                  <strong class="text-[13px] whitespace-normal">{{ item.description }}</strong>
+                  <small class="text-[11px] text-muted-foreground">{{ incoming(item) ? 'Money in' : 'Money out' }}</small>
+                </span>
+              </div>
+            </TableCell>
+            <TableCell>
+              <span class="text-[13px] text-muted-foreground">{{ item.account_name }}</span>
+              <small class="block text-[11px] text-muted-foreground/80">{{ item.institution }}</small>
+            </TableCell>
+            <TableCell class="text-[13px] text-muted-foreground">{{ date(item.posted) }}</TableCell>
+            <TableCell :class="['pr-5 text-right text-[13px] font-bold', { 'text-positive': incoming(item) }]">{{ amount(item.amount, item.currency) }}</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+
+      <div v-if="!transactions.length" class="flex flex-col items-center px-4 py-10 text-center text-muted-foreground">
+        <Search class="size-5" />
+        <strong class="mt-3 text-sm text-foreground">{{ overview.transactionCount ? 'No transactions found' : 'No moves on the books yet' }}</strong>
+        <p class="mt-1.5 text-xs">{{ overview.transactionCount ? 'Try a different search or adjust your filters.' : 'Sync your accounts to start exploring your activity.' }}</p>
+        <Button v-if="overview.transactionCount" variant="link" size="sm" @click="clearFilters">Clear filters</Button>
+      </div>
+
+      <div class="flex items-center justify-between border-t border-border px-5 py-3.5 font-mono text-[11px] text-muted-foreground">
+        <span>{{ count ? `Showing ${offset + 1}–${Math.min(offset + 50, count)} of ${count.toLocaleString()}` : 'No transactions to show' }}</span>
+        <div class="flex gap-2">
+          <Button variant="outline" size="icon-sm" :disabled="offset === 0" aria-label="Previous page" @click="offset = Math.max(0, offset - 50)"><ChevronLeft /></Button>
+          <Button variant="outline" size="icon-sm" :disabled="offset + 50 >= count" aria-label="Next page" @click="offset += 50"><ChevronRight /></Button>
+        </div>
+      </div>
+    </Card>
+  </section>
+</template>

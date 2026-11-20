@@ -1,0 +1,164 @@
+<script setup>
+import { computed } from 'vue'
+import { ArrowDownToLine, ArrowLeft, CalendarDays, ChevronDown, CreditCard, Landmark, RefreshCw, TriangleAlert, WalletCards } from '@lucide/vue'
+import { RouterLink } from 'vue-router'
+import { date, money } from '../format.js'
+import { accountTypeLabel } from '../account-types.js'
+import NetWorthChart from '../components/NetWorthChart.vue'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+
+const props = defineProps({ overview: { type: Object, required: true }, loading: Boolean, busy: String })
+defineEmits(['sync', 'history'])
+const imports = computed(() => props.overview.imports)
+const oldest = computed(() => imports.value.length ? Math.min(...imports.value.map(item => item.start)) : null)
+const latestSync = computed(() => { const syncs = imports.value.filter(item => item.kind === 'sync'); return syncs.length ? Math.max(...syncs.map(item => item.completed_at)) : null })
+const netWorth = computed(() => props.overview.netWorth)
+const visibleAccounts = computed(() => props.overview.accounts.filter(account => account.included))
+const debtAmount = value => value.startsWith('-') ? value.slice(1) : value
+const stats = computed(() => [
+  { label: 'Assets & credits', note: 'Positive contributions', icon: Landmark, tone: 'bg-violet-soft text-violet-ink', bar: 'bg-violet', value: group => money(group.assets, group.currency) },
+  { label: 'Liabilities', note: 'Negative contributions', icon: ArrowDownToLine, tone: 'bg-pink text-pink-ink', bar: 'bg-pink-ink/60', value: group => money(debtAmount(group.liabilities), group.currency) },
+])
+</script>
+
+<template>
+  <div class="space-y-6">
+    <Alert v-if="!loading && !overview.configured" variant="violet">
+      <Landmark />
+      <AlertTitle>Connect your finances</AlertTitle>
+      <AlertDescription>Set up your SimpleFIN access outside the app to start bringing your accounts together. See the README for the quick setup.</AlertDescription>
+    </Alert>
+
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h1 class="text-[28px] font-bold tracking-[-0.04em]">Overview</h1>
+        <p class="kicker mt-1.5">{{ latestSync ? `Last synced ${date(latestSync)}` : 'Let’s get this money' }}</p>
+      </div>
+      <Button size="lg" class="h-auto min-h-11 whitespace-normal" :disabled="!!busy || !overview.configured" @click="$emit('sync')">
+        <RefreshCw :class="{ 'animate-spin': busy === 'sync' }" />
+        {{ busy === 'sync' ? 'Syncing… this may take a few minutes' : 'Sync accounts' }}
+      </Button>
+    </div>
+
+    <!-- Headline numbers -->
+    <div class="grid grid-cols-2 gap-3.5 lg:grid-cols-[1.5fr_1fr_1fr]">
+      <Card class="relative col-span-2 gap-0 overflow-hidden border-[#201d2b] bg-lime py-0 text-[#201d2b] shadow-[4px_4px_0_#201d2b] lg:col-span-1 dark:shadow-[4px_4px_0_var(--primary-shadow)]">
+        <CardContent class="relative z-[1] flex min-h-44 flex-col p-5">
+          <div class="flex items-center justify-between font-mono text-[10px] font-medium tracking-[0.08em] text-[#4b5530] uppercase">
+            <span>Tracked net worth</span>
+            <span class="grid size-8 place-items-center rounded-lg bg-[#201d2b]/10"><WalletCards class="size-[18px]" /></span>
+          </div>
+          <div class="mt-4 font-heading text-[32px] leading-tight font-bold tracking-[-0.04em]">
+            <template v-if="netWorth.groups.length"><div v-for="group in netWorth.groups" :key="group.currency">{{ money(group.netWorth, group.currency) }}</div></template>
+            <div v-else class="opacity-70">—</div>
+          </div>
+          <p class="mt-auto pt-2 text-xs text-[#4b5530]">{{ netWorth.included ? `From ${netWorth.included} included ${netWorth.included === 1 ? 'account' : 'accounts'}` : netWorth.unclassified ? 'Review accounts to get started' : 'No included accounts yet' }}</p>
+        </CardContent>
+        <div class="pointer-events-none absolute right-7 -bottom-6 -rotate-12 font-heading text-[98px] font-bold tracking-[-0.18em] text-[#201d2b]/8" aria-hidden="true">$$</div>
+      </Card>
+
+      <Card v-for="stat in stats" :key="stat.label" class="relative col-span-2 gap-0 overflow-hidden py-0 sm:col-span-1">
+        <CardContent class="flex min-h-44 flex-col p-5">
+          <div class="flex items-center justify-between font-mono text-[10px] font-medium tracking-[0.08em] text-muted-foreground uppercase">
+            <span>{{ stat.label }}</span>
+            <span :class="['grid size-8 place-items-center rounded-lg', stat.tone]"><component :is="stat.icon" class="size-[18px]" /></span>
+          </div>
+          <div class="mt-4 font-heading text-[clamp(19px,2vw,27px)] leading-tight font-bold tracking-[-0.03em] [overflow-wrap:anywhere]">
+            <template v-if="netWorth.groups.length"><div v-for="group in netWorth.groups" :key="group.currency">{{ stat.value(group) }}</div></template>
+            <div v-else>—</div>
+          </div>
+          <p class="mt-auto pt-2 text-xs text-muted-foreground">{{ stat.note }}</p>
+        </CardContent>
+        <div :class="['absolute bottom-0 left-5 h-1 w-10 rounded-t', stat.bar]" />
+      </Card>
+    </div>
+
+    <Alert v-if="netWorth.unclassified || netWorth.invalid" variant="warning">
+      <TriangleAlert />
+      <AlertTitle class="font-bold">Some accounts need a look.</AlertTitle>
+      <AlertDescription>
+        <p>
+          <template v-if="netWorth.unclassified">{{ netWorth.unclassified }} need classification</template><template v-if="netWorth.unclassified && netWorth.invalid"> · </template><template v-if="netWorth.invalid">{{ netWorth.invalid }} have an invalid balance</template>. They aren’t included in tracked net worth.
+        </p>
+        <Button as-child variant="outline" size="sm" class="mt-2.5">
+          <RouterLink to="/accounts">Review accounts</RouterLink>
+        </Button>
+      </AlertDescription>
+    </Alert>
+
+    <p v-if="netWorth.groups.length" class="-mt-2 text-xs leading-relaxed text-muted-foreground">
+      Only included accounts count. Other assets and debts aren’t included<span v-if="netWorth.excluded"> · {{ netWorth.excluded }} excluded</span><span v-if="netWorth.groups.length > 1"> · currencies shown separately</span>.
+    </p>
+
+    <NetWorthChart :revision="overview" />
+
+    <!-- Accounts -->
+    <section class="space-y-4 pt-4">
+      <div class="flex items-end justify-between gap-4">
+        <h2 class="flex items-center gap-2 text-[22px] font-bold tracking-[-0.04em]">Your accounts <Badge variant="violet">{{ visibleAccounts.length }}</Badge></h2>
+        <Button as-child variant="outline" size="sm"><RouterLink to="/accounts">Manage accounts</RouterLink></Button>
+      </div>
+
+      <div v-if="visibleAccounts.length" class="grid gap-3 md:grid-cols-2">
+        <Card v-for="item in visibleAccounts" :key="item.key" class="flex-row items-center gap-3.5 border-border p-4 shadow-none dark:border-border">
+          <div class="grid size-11 flex-none place-items-center rounded-lg bg-violet-soft text-violet-ink"><Landmark class="size-5" /></div>
+          <div class="grid min-w-0 flex-1 gap-1">
+            <strong class="text-sm [overflow-wrap:anywhere] sm:truncate">{{ item.name }}</strong>
+            <div class="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <span class="truncate">{{ item.institution || (item.source === 'manual' ? 'Manual account' : 'Connected account') }}</span>
+              <Badge variant="secondary">{{ accountTypeLabel(item.account_type) }}</Badge>
+              <Badge v-if="item.source === 'manual'" variant="violet">Manual</Badge>
+              <Badge v-if="item.balance_override !== null" variant="secondary">Manual amount</Badge>
+            </div>
+          </div>
+          <div class="ml-auto grid flex-none gap-1 text-right whitespace-nowrap">
+            <strong class="text-sm">{{ money(item.balance_override ?? item.balance, item.currency) }}</strong>
+            <span v-if="item.source === 'manual'" class="text-xs text-muted-foreground">Updated {{ date(item.balance_date, { month: 'short', day: 'numeric' }) }}</span>
+            <span v-else-if="item.balance_override !== null" class="text-xs text-muted-foreground">SimpleFIN: {{ money(item.balance, item.currency) }}</span>
+            <span v-else class="text-xs text-muted-foreground">SimpleFIN · {{ date(item.balance_date, { month: 'short', day: 'numeric' }) }}</span>
+          </div>
+        </Card>
+      </div>
+      <Card v-else class="flex-row items-center gap-3.5 border-dashed border-border p-5 shadow-none">
+        <div class="grid size-11 flex-none place-items-center rounded-lg bg-violet-soft text-violet-ink"><CreditCard class="size-5" /></div>
+        <div>
+          <strong class="text-sm">{{ overview.accounts.length ? 'No included accounts' : 'Your accounts go here' }}</strong>
+          <p class="mt-1 text-xs text-muted-foreground">{{ overview.accounts.length ? 'Include an account in Manage accounts to show it here.' : overview.configured ? 'Sync your accounts to bring everything into view.' : 'Once SimpleFIN is connected, your accounts will appear here.' }}</p>
+        </div>
+      </Card>
+    </section>
+
+    <!-- History import -->
+    <Card class="gap-0 border-violet/60 bg-violet-soft py-0 text-violet-ink">
+      <CardContent class="flex flex-col gap-4 p-5 md:flex-row md:items-start">
+        <div class="grid size-11 flex-none place-items-center rounded-lg border-2 border-edge bg-card text-violet-ink"><CalendarDays class="size-5" /></div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2 font-heading text-base font-bold">Go back in time <Badge v-if="oldest" variant="lime">In progress</Badge></div>
+          <p v-if="oldest" class="mt-1 text-xs leading-relaxed opacity-85">Requested since {{ date(oldest) }}. Import another month to go further back.</p>
+          <p v-else class="mt-1 text-xs leading-relaxed opacity-85">Your first sync requests the last month. You can add older months whenever you like.</p>
+          <p v-if="oldest" class="mt-1 text-[11px] opacity-70">Availability varies by institution. Requested dates may contain no transactions.</p>
+          <Collapsible v-if="imports.length" v-slot="{ open }" class="mt-3">
+            <CollapsibleTrigger as-child>
+              <Button variant="link" size="sm" class="h-auto px-0 text-xs">View requested date ranges <ChevronDown :class="['transition-transform', { 'rotate-180': open }]" /></Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <ul class="mt-2 grid gap-1.5 text-xs">
+                <li v-for="(item, index) in imports" :key="index" class="flex items-center gap-2">
+                  <span class="font-mono">{{ date(item.start) }} – {{ date(item.end - 1) }}</span>
+                  <Badge variant="outline" class="border-violet/40 text-violet-ink">{{ item.kind === 'sync' ? 'Sync' : 'History' }}</Badge>
+                </li>
+              </ul>
+            </CollapsibleContent>
+          </Collapsible>
+        </div>
+        <Button variant="outline" class="h-auto min-h-10 whitespace-normal" :disabled="!!busy || !oldest || !overview.configured" @click="$emit('history')">
+          <ArrowLeft :class="{ 'animate-pulse': busy === 'history' }" /> {{ busy === 'history' ? 'Importing… this may take a few minutes' : 'Import previous month' }}
+        </Button>
+      </CardContent>
+    </Card>
+  </div>
+</template>

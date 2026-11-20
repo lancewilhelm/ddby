@@ -1,0 +1,170 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * DDBY tokens mapped onto shadcn-vue's theme variables.
+ * Palette: paper background, ink edges, electric lime, violet accents.
+ */
+:root {
+  --radius: 0.6rem;
+
+  --background: #f2f0e7;
+  --foreground: #201d2b;
+  --card: #fffef9;
+  --card-foreground: #201d2b;
+  --popover: #fffef9;
+  --popover-foreground: #201d2b;
+  --primary: #201d2b;
+  --primary-foreground: #d1fb55;
+  --secondary: #e9e3ff;
+  --secondary-foreground: #43309b;
+  --muted: #f4f2ec;
+  --muted-foreground: #706e78;
+  --accent: #d1fb55;
+  --accent-foreground: #201d2b;
+  --destructive: #b3362f;
+  --destructive-foreground: #fff;
+  --border: #dcd9d0;
+  --input: #201d2b;
+  --ring: #7857e9;
+
+  /* DDBY extras */
+  --edge: #201d2b;            /* hard ink outline */
+  --hard-shadow: #201d2b;     /* offset shadow colour */
+  --primary-shadow: #b5e342;  /* lime offset under primary buttons */
+  --lime: #d1fb55;
+  --lime-ink: #303c19;
+  --violet: #7857e9;
+  --violet-soft: #e9e3ff;
+  --violet-ink: #43309b;
+  --pink: #ffe3ed;
+  --pink-ink: #ad5878;
+  --warning: #f6e5b8;
+  --warning-ink: #684d11;
+  --success: #e5f7c2;
+  --success-ink: #365329;
+  --positive: #47802b;
+  --chart-line: #7855dd;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #17171e;
+  --foreground: #f7f5ec;
+  --card: #24232d;
+  --card-foreground: #f7f5ec;
+  --popover: #24232d;
+  --popover-foreground: #f7f5ec;
+  --primary: #d1fb55;
+  --primary-foreground: #201d2b;
+  --secondary: #45375d;
+  --secondary-foreground: #e2d5ff;
+  --muted: #302e3a;
+  --muted-foreground: #b2afbd;
+  --accent: #d1fb55;
+  --accent-foreground: #201d2b;
+  --destructive: #ff8b84;
+  --destructive-foreground: #201d2b;
+  --border: #45424e;
+  --input: #6d6979;
+  --ring: #c5aaff;
+
+  --edge: #5a5667;
+  --hard-shadow: #0b0a10;
+  --primary-shadow: #7658ce;
+  --violet: #c5aaff;
+  --violet-soft: #362d49;
+  --violet-ink: #e2d5ff;
+  --pink: #4d2f3d;
+  --pink-ink: #ffb7cf;
+  --warning: #4d4020;
+  --warning-ink: #f6e1a6;
+  --success: #353d26;
+  --success-ink: #d3fb62;
+  --positive: #b8ec72;
+  --chart-line: #c7b0ff;
+}
+
+@theme inline {
+  --font-sans: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Space Grotesk', ui-sans-serif, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-edge: var(--edge);
+  --color-lime: var(--lime);
+  --color-lime-ink: var(--lime-ink);
+  --color-violet: var(--violet);
+  --color-violet-soft: var(--violet-soft);
+  --color-violet-ink: var(--violet-ink);
+  --color-pink: var(--pink);
+  --color-pink-ink: var(--pink-ink);
+  --color-warning: var(--warning);
+  --color-warning-ink: var(--warning-ink);
+  --color-success: var(--success);
+  --color-success-ink: var(--success-ink);
+  --color-positive: var(--positive);
+
+  --shadow-brutal-sm: 2px 2px 0 var(--hard-shadow);
+  --shadow-brutal: 4px 4px 0 var(--hard-shadow);
+  --shadow-brutal-lg: 6px 6px 0 var(--hard-shadow);
+  --shadow-brutal-primary: 4px 4px 0 var(--primary-shadow);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-synthesis: none;
+  }
+  h1, h2, h3 {
+    @apply font-heading;
+  }
+}
+
+@utility brutal {
+  border: 2px solid var(--edge);
+  box-shadow: var(--shadow-brutal);
+}
+
+@utility kicker {
+  @apply font-mono text-[10px] font-medium tracking-[0.08em] uppercase text-muted-foreground;
+}
+
+/* Net worth chart (hand-rolled SVG) */
+.chart-gridline { stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.chart-line { fill: none; stroke: var(--chart-line); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.chart-hit { fill: transparent; cursor: pointer; }
+.chart-dot { fill: var(--card); stroke: var(--chart-line); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.chart-dot.selected { fill: #d1fb55; stroke: #201d2b; }
