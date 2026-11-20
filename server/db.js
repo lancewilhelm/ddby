@@ -28,7 +28,7 @@ export function openDatabase(path = process.env.DATABASE_PATH || 'data/ledger.sq
     CREATE TABLE IF NOT EXISTS transactions (
       account_key TEXT NOT NULL REFERENCES accounts(key), id TEXT NOT NULL,
       posted INTEGER NOT NULL, transacted_at INTEGER, amount TEXT NOT NULL,
-      description TEXT NOT NULL, PRIMARY KEY (account_key, id)
+      description TEXT NOT NULL, pending INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (account_key, id)
     );
     CREATE INDEX IF NOT EXISTS transactions_posted ON transactions(posted DESC);
     CREATE TABLE IF NOT EXISTS net_worth_snapshots (
@@ -67,5 +67,9 @@ export function openDatabase(path = process.env.DATABASE_PATH || 'data/ledger.sq
       id INTEGER PRIMARY KEY, start INTEGER NOT NULL, end INTEGER NOT NULL,
       kind TEXT NOT NULL, completed_at INTEGER NOT NULL
     );`)
+  // Databases created before pending transactions were stored lack the column.
+  if (!db.prepare('PRAGMA table_info(transactions)').all().some(column => column.name === 'pending')) {
+    db.exec('ALTER TABLE transactions ADD COLUMN pending INTEGER NOT NULL DEFAULT 0')
+  }
   return db
 }

@@ -1,5 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { openDatabase } from '../server/db.js'
 import { fetchAccounts, importOlder, monthBefore, saveImport, syncLatest } from '../server/simplefin.js'
 
@@ -70,7 +74,7 @@ test('partial provider errors save healthy accounts and a snapshot but leave the
   const windows = []
   const clean = await syncLatest(db, access, now + 2 * 86400, async url => { windows.push(Number(url.searchParams.get('start-date'))); return new Response(JSON.stringify(fixture())) })
   assert.deepEqual(clean, [])
-  assert.equal(windows[0], now + 1 - 5 * 86400)
+  assert.equal(windows[0], now + 2 * 86400 - 14 * 86400)
   assert.equal(db.prepare('SELECT MAX(end) AS end FROM imports').get().end, now + 2 * 86400 + 1)
   db.close()
 })
@@ -126,4 +130,69 @@ test('follows same-origin SimpleFIN redirects without exposing credentials to an
     return new Response('', { status: 307, headers: { Location: 'https://other.example/accounts' } })
   }), /redirect/)
   assert.equal(calls, 1)
+})
+
+const pendingRows = db => db.prepare('SELECT id, posted, amount, pending FROM transactions ORDER BY id').all().map(row => ({ ...row }))
+
+test('syncs request pending transactions and store them flagged, dated by when they happened', async () => {
+  const db = openDatabase(':memory:')
+  const data = fixture()
+  data.accounts[0].transactions.push({ id: 'p1', posted: 0, transacted_at: now - 50, amount: '-40.00', description: 'Gas hold', pending: true })
+  const requests = []
+  await syncLatest(db, access, now, async url => { requests.push(new URL(url)); return new Response(JSON.stringify(data)) })
+  assert.equal(requests.at(-1).searchParams.get('pending'), '1')
+  assert.deepEqual(pendingRows(db), [{ id: 'p1', posted: now - 50, amount: '-40.00', pending: 1 }, { id: 't1', posted: now - 100, amount: '-12.34', pending: 0 }])
+  db.close()
+})
+
+test('pending transactions reconcile when they post under the same or a new ID', async () => {
+  const db = openDatabase(':memory:')
+  const first = fixture()
+  first.accounts[0].transactions.push(
+    { id: 'same', posted: 0, transacted_at: now - 50, amount: '-40.00', description: 'Gas hold', pending: true },
+    { id: 'old-id', posted: 0, transacted_at: now - 40, amount: '-9.00', description: 'Coffee shop', pending: true },
+  )
+  await syncLatest(db, access, now, response(first))
+  const second = fixture()
+  second.accounts[0].transactions.push(
+    { id: 'same', posted: now + 100, amount: '-35.50', description: 'Gas station' },
+    { id: 'new-id', posted: now + 200, amount: '-9.75', description: 'Coffee shop' },
+  )
+  await syncLatest(db, access, now + 86400, response(second))
+  assert.deepEqual(pendingRows(db), [
+    { id: 'new-id', posted: now + 200, amount: '-9.75', pending: 0 },
+    { id: 'same', posted: now + 100, amount: '-35.50', pending: 0 },
+    { id: 't1', posted: now - 100, amount: '-12.34', pending: 0 },
+  ])
+  db.close()
+})
+
+test('a pending copy never overwrites a posted transaction, and history imports leave pending rows alone', async () => {
+  const db = openDatabase(':memory:')
+  await syncLatest(db, access, now, response(fixture()))
+  const stale = fixture()
+  stale.accounts[0].transactions = [{ id: 't1', posted: 0, amount: '-99.00', description: 'Coffee', pending: true }, { id: 'p1', posted: 0, transacted_at: now, amount: '-1.00', description: 'Hold', pending: true }]
+  await syncLatest(db, access, now + 60, response(stale))
+  assert.deepEqual(pendingRows(db), [{ id: 'p1', posted: now, amount: '-1.00', pending: 1 }, { id: 't1', posted: now - 100, amount: '-12.34', pending: 0 }])
+  const requests = []
+  const history = fixture(); history.accounts[0].transactions = [{ id: 'p2', posted: 0, amount: '-2.00', description: 'Other hold', pending: true }]
+  await importOlder(db, access, now + 60, async url => { requests.push(new URL(url)); return new Response(JSON.stringify(history)) })
+  assert.equal(requests[0].searchParams.get('pending'), null)
+  assert.deepEqual(pendingRows(db).map(row => row.id), ['p1', 't1'])
+  db.close()
+})
+
+test('existing databases gain the pending column', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ddby-'))
+  try {
+    const path = join(dir, 'old.sqlite')
+    const old = new DatabaseSync(path)
+    old.exec(`CREATE TABLE transactions (account_key TEXT NOT NULL, id TEXT NOT NULL, posted INTEGER NOT NULL, transacted_at INTEGER, amount TEXT NOT NULL, description TEXT NOT NULL, PRIMARY KEY (account_key, id));
+      INSERT INTO transactions VALUES ('a', 't1', 1, NULL, '1.00', 'Old')`)
+    old.close()
+    const db = openDatabase(path)
+    assert.equal(db.prepare('SELECT pending FROM transactions').get().pending, 0)
+    db.close()
+    openDatabase(path).close()
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })

@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { recordNetWorthSnapshot } from './accounts.js'
 
 const DAY = 86400
+// Card holds can stay pending for over a week, so syncs always look back at least this far to see them.
+const PENDING_LOOKBACK = 14 * DAY
 export function accessUrl() {
   if (process.env.SIMPLEFIN_ACCESS_URL) return process.env.SIMPLEFIN_ACCESS_URL.trim()
   try { return readFileSync(process.env.SIMPLEFIN_ACCESS_FILE || '.local/simplefin-access', 'utf8').trim() } catch (error) {
@@ -24,13 +26,14 @@ export function monthBefore(seconds) {
   date.setUTCDate(Math.min(day, lastDay))
   return Math.floor(date.getTime() / 1000)
 }
-export async function fetchAccounts(value, start, end, fetcher = fetch) {
+export async function fetchAccounts(value, start, end, fetcher = fetch, { pending = false } = {}) {
   const url = validateAccessUrl(value)
   const credentials = `${decodeURIComponent(url.username)}:${decodeURIComponent(url.password)}`
   url.username = ''; url.password = ''
   url.pathname = `${url.pathname.replace(/\/$/, '')}/accounts`
   url.searchParams.set('start-date', String(start))
   url.searchParams.set('end-date', String(end))
+  if (pending) url.searchParams.set('pending', '1')
   // A version is not forced: older SimpleFIN servers may implement v1 only.
   let response
   let requestUrl = url
@@ -80,15 +83,20 @@ function accountKey(account) {
 }
 // recordRange=false saves accounts and transactions without marking the range imported, so a later
 // request covers it again once failing connections are fixed.
-export function saveImport(db, data, start, end, kind, { now = Math.floor(Date.now() / 1000), recordRange = true } = {}) {
+// replacePending=true treats the response as each returned account's complete current pending list: pending rows
+// it no longer contains have posted (possibly under a new ID) or been dropped by the bank, so they are removed.
+export function saveImport(db, data, start, end, kind, { now = Math.floor(Date.now() / 1000), recordRange = true, replacePending = false } = {}) {
   const connections = new Map((data.connections || []).map(connection => [connection.conn_id, connection]))
   const accountStmt = db.prepare(`INSERT INTO accounts VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(key) DO UPDATE SET name=excluded.name, institution=excluded.institution, currency=excluded.currency,
     balance=CASE WHEN excluded.balance_date >= balance_date THEN excluded.balance ELSE balance END,
     available_balance=CASE WHEN excluded.balance_date >= balance_date THEN excluded.available_balance ELSE available_balance END,
     balance_date=MAX(balance_date, excluded.balance_date)`)
-  const transactionStmt = db.prepare(`INSERT INTO transactions VALUES (?, ?, ?, ?, ?, ?)
-    ON CONFLICT(account_key,id) DO UPDATE SET posted=excluded.posted, transacted_at=excluded.transacted_at, amount=excluded.amount, description=excluded.description`)
+  // A pending copy never overwrites a transaction that has already posted.
+  const transactionStmt = db.prepare(`INSERT INTO transactions (account_key,id,posted,transacted_at,amount,description,pending) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(account_key,id) DO UPDATE SET posted=excluded.posted, transacted_at=excluded.transacted_at, amount=excluded.amount, description=excluded.description, pending=excluded.pending
+    WHERE excluded.pending = 0 OR transactions.pending = 1`)
+  const clearPendingStmt = db.prepare('DELETE FROM transactions WHERE account_key = ? AND pending = 1')
   db.exec('BEGIN')
   try {
     for (const account of data.accounts) {
@@ -97,10 +105,15 @@ export function saveImport(db, data, start, end, kind, { now = Math.floor(Date.n
       const connection = connections.get(account.conn_id)
       const institution = connection?.org_name || connection?.name || account.org?.name || account.org?.domain || 'Connected account'
       accountStmt.run(key, account.name, institution, account.currency, account.balance, account['available-balance'] ?? null, account['balance-date'])
+      if (replacePending) clearPendingStmt.run(key)
       for (const transaction of account.transactions || []) {
-        if (transaction.pending) continue
-        if (typeof transaction.id !== 'string' || typeof transaction.description !== 'string' || typeof transaction.amount !== 'string' || !Number.isFinite(transaction.posted) || transaction.posted <= 0) throw new Error('SimpleFIN returned an invalid transaction.')
-        transactionStmt.run(key, transaction.id, transaction.posted, transaction.transacted_at ?? null, transaction.amount, transaction.description)
+        const pending = Boolean(transaction.pending)
+        if (pending && !replacePending) continue
+        if (typeof transaction.id !== 'string' || typeof transaction.description !== 'string' || typeof transaction.amount !== 'string' || !Number.isFinite(transaction.posted) || (!pending && transaction.posted <= 0)) throw new Error('SimpleFIN returned an invalid transaction.')
+        const transactedAt = Number.isFinite(transaction.transacted_at) && transaction.transacted_at > 0 ? transaction.transacted_at : null
+        // Pending transactions may have posted=0; date them by when they happened so they sort and filter sensibly.
+        const date = transaction.posted > 0 ? transaction.posted : (transactedAt ?? now)
+        transactionStmt.run(key, transaction.id, date, transaction.transacted_at ?? null, transaction.amount, transaction.description, pending ? 1 : 0)
       }
     }
     if (recordRange) db.prepare('INSERT INTO imports (start,end,kind,completed_at) VALUES (?,?,?,?)').run(start, end, kind, now)
@@ -116,16 +129,18 @@ export async function importRange(db, value, start, end, kind, fetcher = fetch) 
   let cursor = start
   while (cursor < end) {
     const chunkEnd = Math.min(cursor + 85 * DAY, end)
-    const data = await fetchAccounts(value, cursor, chunkEnd, fetcher)
+    // Only a sync's final chunk reaches the present, so it alone asks for (and reconciles) pending transactions.
+    const pending = kind === 'sync' && chunkEnd === end
+    const data = await fetchAccounts(value, cursor, chunkEnd, fetcher, { pending })
     data.warnings.forEach(warning => warnings.add(warning))
-    saveImport(db, data, cursor, chunkEnd, kind, { recordRange: !warnings.size })
+    saveImport(db, data, cursor, chunkEnd, kind, { recordRange: !warnings.size, replacePending: pending })
     cursor = chunkEnd
   }
   return [...warnings]
 }
 export async function syncLatest(db, value, now = Math.floor(Date.now() / 1000), fetcher = fetch) {
   const latest = db.prepare('SELECT MAX(end) AS end FROM imports').get().end
-  const start = latest == null ? monthBefore(now) : latest - 5 * DAY
+  const start = latest == null ? monthBefore(now) : Math.min(latest - 5 * DAY, now - PENDING_LOOKBACK)
   return importRange(db, value, start, now + 1, 'sync', fetcher)
 }
 export async function importOlder(db, value, now = Math.floor(Date.now() / 1000), fetcher = fetch) {

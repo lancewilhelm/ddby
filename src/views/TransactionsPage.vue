@@ -111,7 +111,7 @@ onUnmounted(() => { clearTimeout(timer); requestNumber++ })
           </TableRow>
         </TableHeader>
         <TableBody>
-          <TableRow v-for="item in transactions" :key="`${item.account_key}-${item.id}`">
+          <TableRow v-for="item in transactions" :key="`${item.account_key}-${item.id}`" :class="{ 'text-muted-foreground': item.pending }">
             <TableCell class="pl-5">
               <div class="flex min-w-52 items-center gap-3">
                 <span :class="['grid size-9 flex-none place-items-center rounded-lg', incoming(item) ? 'bg-success text-success-ink' : 'bg-violet-soft text-violet-ink']">
@@ -119,7 +119,10 @@ onUnmounted(() => { clearTimeout(timer); requestNumber++ })
                 </span>
                 <span class="grid gap-0.5">
                   <strong class="text-[13px] whitespace-normal">{{ item.description }}</strong>
-                  <small class="text-[11px] text-muted-foreground">{{ incoming(item) ? 'Money in' : 'Money out' }}</small>
+                  <small class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <Badge v-if="item.pending" variant="warning" class="px-1.5 py-0 text-[10px]">Pending</Badge>
+                    {{ incoming(item) ? 'Money in' : 'Money out' }}
+                  </small>
                 </span>
               </div>
             </TableCell>
@@ -128,7 +131,7 @@ onUnmounted(() => { clearTimeout(timer); requestNumber++ })
               <small class="block text-[11px] text-muted-foreground/80">{{ item.institution }}</small>
             </TableCell>
             <TableCell class="text-[13px] text-muted-foreground">{{ date(item.posted) }}</TableCell>
-            <TableCell :class="['pr-5 text-right text-[13px] font-bold', { 'text-positive': incoming(item) }]">{{ amount(item.amount, item.currency) }}</TableCell>
+            <TableCell :class="['pr-5 text-right text-[13px] font-bold', { 'text-positive': incoming(item) && !item.pending, 'text-muted-foreground italic': item.pending }]" :title="item.pending ? 'Pending: the amount may change when it posts' : undefined">{{ amount(item.amount, item.currency) }}</TableCell>
           </TableRow>
         </TableBody>
       </Table>

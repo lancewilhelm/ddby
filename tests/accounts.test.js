@@ -98,7 +98,7 @@ test('manual account validation prevents bad entries and deletion of imported ac
 test('a manual account with linked transactions cannot be deleted', () => {
   const db = openDatabase(':memory:')
   const key = createManualAccount(db, { name: 'Manual', institution: '', currency: 'USD', balance: '10', accountType: 'checking', included: true })
-  db.prepare('INSERT INTO transactions VALUES (?,?,?,?,?,?)').run(key, 't1', 100, null, '-1', 'Example')
+  db.prepare('INSERT INTO transactions (account_key,id,posted,transacted_at,amount,description) VALUES (?,?,?,?,?,?)').run(key, 't1', 100, null, '-1', 'Example')
   assert.throws(() => deleteManualAccount(db, key), /has transactions/)
   assert.equal(listAccounts(db).length, 1)
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transactions').get().n, 1)

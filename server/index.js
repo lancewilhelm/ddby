@@ -70,7 +70,7 @@ app.get('/api/transactions', (req, res) => {
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : ''
   const count = db.prepare(`SELECT COUNT(*) AS count FROM transactions t ${clause}`).get(...params).count
   const offset = Math.max(0, Math.min(Number.parseInt(req.query.offset, 10) || 0, 1000000))
-  const rows = db.prepare(`SELECT t.*, a.name AS account_name, a.institution, a.currency FROM transactions t JOIN accounts a ON a.key=t.account_key ${clause} ORDER BY t.posted DESC, t.id DESC LIMIT 50 OFFSET ?`).all(...params, offset)
+  const rows = db.prepare(`SELECT t.*, a.name AS account_name, a.institution, a.currency FROM transactions t JOIN accounts a ON a.key=t.account_key ${clause} ORDER BY t.pending DESC, t.posted DESC, t.id DESC LIMIT 50 OFFSET ?`).all(...params, offset)
   res.json({ transactions: rows, count, offset })
 })
 app.post('/api/:action(sync|history)', async (req, res) => {

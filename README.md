@@ -1,6 +1,6 @@
 # DDBY
 
-A local-first personal finance dashboard. DDBY (dollar-dollar bills, y’all) reads accounts and posted transactions through SimpleFIN, saves them in SQLite, and lets you browse the data in Vue. No account credentials are entered into the site.
+A local-first personal finance dashboard. DDBY (dollar-dollar bills, y’all) reads accounts and transactions (posted and pending) through SimpleFIN, saves them in SQLite, and lets you browse the data in Vue. No account credentials are entered into the site.
 
 ## Requirements
 
@@ -33,9 +33,10 @@ Open http://127.0.0.1:3001. The development server serves both the Vue app and t
 
 ## Using it
 
-1. Click **Sync accounts** to request approximately the most recent month of posted transactions and current account balances.
+1. Click **Sync accounts** to request approximately the most recent month of transactions and current account balances.
 2. Click **Import previous month** to request one additional month before the oldest requested date, with a five-day overlap. Repeat as desired. The history card shows the oldest successfully requested date and the individual requested ranges. Banks differ in how far back they provide data, so a successfully requested range is not a guarantee that the institution supplied every transaction.
-3. Later syncs overlap the latest request by five days and catch up to the present. Larger gaps are split into requests shorter than SimpleFIN Bridge's 90-day limit. Transactions are upserted by account and transaction ID, so overlap does not create duplicates. Pending transactions are not imported.
+3. Later syncs overlap the latest request by five days and catch up to the present. Larger gaps are split into requests shorter than SimpleFIN Bridge's 90-day limit. Each sync looks back at least 14 days so long-running holds are seen. Transactions are upserted by account and transaction ID, so overlap does not create duplicates.
+   Syncs also request pending transactions. They are stored with a pending flag and shown at the top of **Transactions**. Each sync replaces an account's pending transactions with SimpleFIN's current list: one that posts under the same ID becomes a posted transaction, and one that posts under a new ID (or is dropped by the bank) is removed in favor of the posted version. Pending transactions do not affect balances or net worth, which come from the balances SimpleFIN reports. Banks that do not support pending transactions simply return none.
 4. Open **Transactions** to search descriptions or filter by account, money in/out, and UTC month. The table is paginated. Balances are shown per currency; totals are not converted between currencies.
 
 ## Manage accounts and net worth
@@ -54,7 +55,7 @@ The overview shows tracked net worth over time. DDBY records a snapshot when you
 
 History begins when DDBY first records a snapshot. Earlier account balances were overwritten, so DDBY cannot reconstruct a past net worth from the existing data. A point reflects the latest balance DDBY knew when it was recorded, which may be older than the recording date. Account inclusion and classification changes affect future snapshots rather than rewriting previous ones, so they can create changes in the line. Removing a manual account does not remove its past snapshots.
 
-SimpleFIN Bridge expects 24 or fewer account requests per day; each sync or month of history can consume one or more requests. A request can take several minutes, including time spent following SimpleFIN redirects. Provider errors are shown and unsuccessful ranges are not recorded. A long sync may save earlier successful chunks even if a later one fails. Transactions that disappear or receive a new ID upstream are not automatically deleted or matched.
+SimpleFIN Bridge expects 24 or fewer account requests per day; each sync or month of history can consume one or more requests. A request can take several minutes, including time spent following SimpleFIN redirects. If some connections fail, accounts that synced are still saved and the failing connections are listed; the range is not recorded, so the next sync requests it again. If nothing could be synced, the error is shown. A long sync may save earlier successful chunks even if a later one fails. Posted transactions that disappear or receive a new ID upstream are not automatically deleted or matched.
 
 The default database is `data/ledger.sqlite` (plus SQLite's temporary WAL files). Set `DATABASE_PATH` to change it; keep the database and its directory private, and use a SQLite-aware backup when the app is running. The access file and database are ignored by Git. Existing databases from other applications are not migrated.
 
