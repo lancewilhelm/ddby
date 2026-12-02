@@ -2,11 +2,21 @@
 
 A local-first personal finance dashboard. DDBY (dollar-dollar bills, y’all) reads accounts and transactions (posted and pending) through SimpleFIN, saves them in SQLite, and serves a Vue SPA from a single static Go binary. No bank credentials are entered into the site.
 
-## Run with Docker (Unraid / LAN)
+## Docker and Unraid deployment
 
-DDBY ships as a minimal `scratch` container image with the compiled frontend embedded in the Go binary. All persistent data (the SQLite database and the SimpleFIN access file) lives under `/app/data`.
+DDBY publishes a minimal multi-architecture `FROM scratch` Docker image (`linux/amd64` and `linux/arm64`) to GitHub Container Registry at `ghcr.io/lancewilhelm/ddby`. The image contains the static Go binary (`/app/ddby`) with the embedded Vue 3 web app and CA certificates. All persistent data (the SQLite database and the SimpleFIN access file) lives under `/app/data`.
 
 > **Access control:** DDBY has no built-in login and trusts clients on your LAN. Do not expose it directly to the public internet without placing it behind an authenticated reverse proxy or VPN such as Tailscale.
+
+### Image tags
+
+| Tag | Contents |
+| --- | --- |
+| `edge` | Latest build from the `main` branch |
+| `stable` | Latest non-prerelease GitHub release (once tagged) |
+| `vX.Y.Z` | Pinned release version, such as `v1.0.0` |
+
+### Run with Docker
 
 ```sh
 docker run -d \
@@ -17,13 +27,49 @@ docker run -d \
   ghcr.io/lancewilhelm/ddby:edge
 ```
 
-To connect SimpleFIN Bridge, create a setup token in [SimpleFIN Bridge](https://bridge.simplefin.org/) and claim it inside the container:
+Or with Docker Compose (`compose.yaml`):
+
+```yaml
+services:
+  ddby:
+    image: ghcr.io/lancewilhelm/ddby:edge
+    container_name: ddby
+    restart: unless-stopped
+    ports:
+      - '3001:3001'
+    volumes:
+      - ./data:/app/data
+```
+
+Start the stack with `docker compose up -d`, and then open `http://<host-ip>:3001`.
+
+### Run on Unraid
+
+In the Unraid WebGUI, go to **Docker** → **Add Container** (switch **Advanced View** on if you want to set WebUI and Extra Parameters):
+
+- **Name:** `ddby`
+- **Repository:** `ghcr.io/lancewilhelm/ddby:edge` (or `:stable` once you publish a release)
+- **Network Type:** `Bridge` (or your custom Docker network)
+- **WebUI:** `http://[IP]:[PORT:3001]`
+- **Extra Parameters:** `--user 99:100` (Unraid appdata shares are owned by `nobody:users`, UID `99` / GID `100`; omit this only if you instead make the host directory writable by `1001:1001`)
+- **Port:** Add a TCP port mapping with **Container Port** `3001` and **Host Port** `3001` (or any free host port)
+- **Path:** Add a Read/Write path mapping with **Container Path** `/app/data` and **Host Path** `/mnt/user/appdata/ddby` (keep `appdata` on a cache or SSD pool so SQLite WAL locking stays fast and on a single disk)
+
+### Connect SimpleFIN (or migrate existing data)
+
+**Fresh setup:** Create a setup token in [SimpleFIN Bridge](https://bridge.simplefin.org/), and then claim it inside the running container:
 
 ```sh
 docker exec -it ddby /app/ddby claim
 ```
 
-Paste the setup token at the prompt and press Enter. The token stays hidden while you paste, and the claimed access URL is saved to `/app/data/simplefin-access` with owner-only permissions. You can also supply `SIMPLEFIN_ACCESS_URL` directly via an environment variable, or pass `SIMPLEFIN_SETUP_TOKEN` to `ddby claim` for non-interactive setup.
+Paste the setup token at the prompt and press Enter. The token stays hidden while you paste, and DDBY writes the access URL to `/app/data/simplefin-access` with owner-only permissions. For non-interactive setup, pass `SIMPLEFIN_SETUP_TOKEN` to `ddby claim`, or set `SIMPLEFIN_ACCESS_URL` as an environment variable on the container.
+
+**Migrating an existing local install:** Stop the container, copy your existing `data/ledger.sqlite` (plus `ledger.sqlite-wal` and `ledger.sqlite-shm` if present) and `.local/simplefin-access` into `/mnt/user/appdata/ddby/` (as `ledger.sqlite` and `simplefin-access`), check that the files are owned by the container user (`99:100` with `--user 99:100`, or `1001:1001` with the default user), and start the container again.
+
+### Permissions
+
+The container runs as the non-root user `ddby` (UID `1001`, GID `1001`) by default and includes a sticky writable `/tmp` directory (`1777`) so SQLite temporary files work under both the default user and custom `--user` mappings. Ensure that the host directory mounted at `/app/data` is writable by whichever UID/GID the container uses.
 
 ### Environment variables
 
@@ -64,6 +110,12 @@ For a single-binary production build:
 npm run build
 npm run build:server
 ./bin/ddby
+```
+
+To build the Docker image locally:
+
+```sh
+docker build --build-arg APP_VERSION="$(git rev-parse --short=7 HEAD)" -t ddby .
 ```
 
 Open http://127.0.0.1:3001. Environment variables can also be placed in the ignored `.env` file. Do not commit credentials.
