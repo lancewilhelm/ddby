@@ -160,6 +160,5 @@
 /* Net worth chart (hand-rolled SVG) */
 .chart-gridline { stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .chart-line { fill: none; stroke: var(--chart-line); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.chart-hit { fill: transparent; cursor: pointer; }
-.chart-dot { fill: var(--card); stroke: var(--chart-line); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
-.chart-dot.selected { fill: #d1fb55; stroke: #201d2b; }
+.chart-dot { position: absolute; width: 8px; height: 8px; border-radius: 9999px; background: var(--card); border: 2px solid var(--chart-line); transform: translate(-50%, -50%); pointer-events: none; }
+.chart-dot.selected { width: 12px; height: 12px; background: #d1fb55; border-color: #201d2b; }

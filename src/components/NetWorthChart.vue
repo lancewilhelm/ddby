@@ -1,13 +1,11 @@
 <script setup>
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { ChevronDown, ChevronLeft, ChevronRight } from '@lucide/vue'
+import { ChevronLeft, ChevronRight } from '@lucide/vue'
 import { chartData } from '../net-worth-chart.js'
 import { money } from '../format.js'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 const props = defineProps({ revision: { type: Object, required: true } })
 const snapshots = ref([])
@@ -40,6 +38,13 @@ const dateLabel = timestamp => new Date(timestamp).toLocaleDateString(undefined,
 const timeLabel = timestamp => new Date(timestamp).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 const linePoints = segment => segment.map(point => `${point.x},${point.y}`).join(' ')
 function choose(point) { selectedId.value = point.snapshot.id }
+// Hovering or tapping anywhere on the plot selects the nearest day, so the small dots needn't be hit exactly.
+function chooseNearest(event) {
+  const rect = event.currentTarget.getBoundingClientRect()
+  if (!rect.width || !chart.value.points.length) return
+  const x = ((event.clientX - rect.left) / rect.width) * 1000
+  choose(chart.value.points.reduce((best, point) => Math.abs(point.x - x) < Math.abs(best.x - x) ? point : best))
+}
 function move(direction) {
   const index = Math.min(chart.value.points.length - 1, Math.max(0, selectedIndex.value + direction))
   if (chart.value.points[index]) choose(chart.value.points[index])
@@ -83,14 +88,19 @@ function move(direction) {
             <span v-for="(tick, index) in chart.ticks" :key="index">{{ money(tick, currency) }}</span>
           </div>
           <div class="min-w-0 flex-1">
-            <svg viewBox="0 0 1000 220" preserveAspectRatio="none" aria-hidden="true" class="block h-[180px] w-full overflow-visible sm:h-[220px]">
-              <line v-for="y in [12, 110, 208]" :key="y" x1="0" :y1="y" x2="1000" :y2="y" class="chart-gridline" />
-              <polyline v-for="(segment, index) in chart.segments" :key="index" :points="linePoints(segment)" class="chart-line" />
-              <g v-for="point in chart.points" :key="point.snapshot.id" @pointerenter="choose(point)" @click="choose(point)">
-                <circle :cx="point.x" :cy="point.y" r="20" class="chart-hit" />
-                <circle :cx="point.x" :cy="point.y" :r="selected.snapshot.id === point.snapshot.id ? 6 : 4" :class="['chart-dot', { selected: selected.snapshot.id === point.snapshot.id }]" />
-              </g>
-            </svg>
+            <div class="relative h-[180px] touch-pan-y sm:h-[220px]" @pointermove="chooseNearest" @pointerdown="chooseNearest">
+              <!-- The SVG stretches to fit, which is fine for lines (non-scaling strokes) but would squash circles,
+                   so the dots are HTML elements positioned in the same 1000×220 coordinate space. -->
+              <svg viewBox="0 0 1000 220" preserveAspectRatio="none" aria-hidden="true" class="absolute inset-0 block size-full overflow-visible">
+                <line v-for="y in [12, 110, 208]" :key="y" x1="0" :y1="y" x2="1000" :y2="y" class="chart-gridline" />
+                <polyline v-for="(segment, index) in chart.segments" :key="index" :points="linePoints(segment)" class="chart-line" />
+              </svg>
+              <span
+                v-for="point in chart.points" :key="point.snapshot.id" aria-hidden="true"
+                :class="['chart-dot', { selected: selected.snapshot.id === point.snapshot.id }]"
+                :style="{ left: `${point.x / 10}%`, top: `${(point.y / 220) * 100}%` }"
+              />
+            </div>
             <div class="mt-2 flex justify-between gap-2.5 font-mono text-[9px] text-muted-foreground sm:text-[10px]">
               <span>{{ dateLabel(chart.rows[0].snapshot.captured_at) }}</span>
               <span v-if="chart.rows.length > 1">{{ dateLabel(chart.rows.at(-1).snapshot.captured_at) }}</span>
@@ -100,25 +110,6 @@ function move(direction) {
 
         <p class="mt-5 text-[11px] leading-relaxed text-muted-foreground">Values use the last balances and account settings saved at each snapshot. Unreviewed and excluded accounts aren’t counted. Changes to included accounts can move the line. The line connects recorded days; what happened between them is unknown.</p>
 
-        <Collapsible v-slot="{ open }" class="mt-3">
-          <CollapsibleTrigger as-child>
-            <Button variant="link" size="sm" class="h-auto px-0 text-xs">View recorded values <ChevronDown :class="['transition-transform', { 'rotate-180': open }]" /></Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div class="mt-2 max-h-64 overflow-auto rounded-md border-2 border-border">
-              <Table class="text-xs">
-                <TableHeader><TableRow><TableHead>Recorded</TableHead><TableHead>Net worth</TableHead><TableHead>Accounts included</TableHead></TableRow></TableHeader>
-                <TableBody>
-                  <TableRow v-for="row in [...chart.rows].reverse()" :key="row.snapshot.id">
-                    <TableCell>{{ timeLabel(row.snapshot.captured_at) }}</TableCell>
-                    <TableCell class="font-semibold">{{ row.total ? money(row.total.net_worth, currency) : 'No amount recorded' }}</TableCell>
-                    <TableCell>{{ row.total?.account_count ?? 0 }}</TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
       </template>
     </CardContent>
 

@@ -1,12 +1,10 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
-import { CircleAlert, Landmark, TriangleAlert, LayoutDashboard, Moon, Sun, WalletCards, X } from '@lucide/vue'
+import { CircleAlert, Landmark, TriangleAlert, LayoutDashboard, Monitor, Moon, Sun, WalletCards, X } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import { Toaster } from '@/components/ui/sonner'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
@@ -16,9 +14,29 @@ const loading = ref(true)
 const busy = ref('')
 const error = ref('')
 const warnings = ref([])
-const savedTheme = localStorage.getItem('ddby-theme') ?? localStorage.getItem('ledger-theme')
-const dark = ref(savedTheme === 'dark' || (!savedTheme && matchMedia('(prefers-color-scheme: dark)').matches))
-watch(dark, value => { document.documentElement.classList.toggle('dark', value); localStorage.setItem('ddby-theme', value ? 'dark' : 'light') }, { immediate: true })
+const THEMES = [
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
+  { value: 'system', label: 'System', icon: Monitor },
+]
+function savedTheme() {
+  try {
+    const saved = localStorage.getItem('ddby-theme') ?? localStorage.getItem('ledger-theme')
+    return THEMES.some(option => option.value === saved) ? saved : 'system'
+  } catch { return 'system' }
+}
+const theme = ref(savedTheme())
+// 'system' follows the OS live, including automatic light/dark switching during the day.
+const systemQuery = matchMedia('(prefers-color-scheme: dark)')
+const systemDark = ref(systemQuery.matches)
+const onSystemChange = event => { systemDark.value = event.matches }
+systemQuery.addEventListener('change', onSystemChange)
+onUnmounted(() => systemQuery.removeEventListener('change', onSystemChange))
+const dark = computed(() => theme.value === 'dark' || (theme.value === 'system' && systemDark.value))
+watch(dark, value => document.documentElement.classList.toggle('dark', value), { immediate: true })
+watch(theme, value => { try { localStorage.setItem('ddby-theme', value) } catch {} })
+const currentTheme = computed(() => THEMES.find(option => option.value === theme.value))
+const nextTheme = computed(() => THEMES[(THEMES.indexOf(currentTheme.value) + 1) % THEMES.length])
 
 const navItems = [
   { to: '/', name: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -87,10 +105,18 @@ const navClass = active => [
           </RouterLink>
         </nav>
 
-        <div class="mt-auto flex items-center gap-3 rounded-lg border-2 border-border bg-muted px-3 py-3">
-          <Moon v-if="!dark" class="size-4" /><Sun v-else class="size-4" />
-          <Label for="theme-switch" class="flex-1 cursor-pointer text-sm font-semibold">Dark mode</Label>
-          <Switch id="theme-switch" v-model="dark" />
+        <div class="mt-auto grid gap-2 rounded-lg border-2 border-border bg-muted p-3">
+          <span id="theme-label" class="text-sm font-semibold">Appearance</span>
+          <div role="radiogroup" aria-labelledby="theme-label" class="grid grid-cols-3 gap-1">
+            <button
+              v-for="option in THEMES" :key="option.value" type="button" role="radio" :aria-checked="theme === option.value"
+              :class="['flex h-12 flex-col items-center justify-center gap-1 rounded-md border-2 text-[11px] font-semibold transition-[background-color,color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                       theme === option.value ? 'border-edge bg-lime text-[#201d2b] shadow-brutal-sm dark:border-lime' : 'border-transparent text-muted-foreground hover:bg-card hover:text-foreground']"
+              @click="theme = option.value"
+            >
+              <component :is="option.icon" class="size-4" /> {{ option.label }}
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -113,9 +139,14 @@ const navClass = active => [
               </TooltipTrigger>
               <TooltipContent>{{ item.label }}</TooltipContent>
             </Tooltip>
-            <Button variant="ghost" size="icon" :aria-label="dark ? 'Switch to light mode' : 'Switch to dark mode'" @click="dark = !dark">
-              <Sun v-if="dark" /><Moon v-else />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <Button variant="ghost" size="icon" :aria-label="`Appearance: ${currentTheme.label}. Switch to ${nextTheme.label}`" @click="theme = nextTheme.value">
+                  <component :is="currentTheme.icon" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Appearance: {{ currentTheme.label }}</TooltipContent>
+            </Tooltip>
           </nav>
         </header>
 
