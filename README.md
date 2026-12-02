@@ -1,35 +1,72 @@
 # DDBY
 
-A local-first personal finance dashboard. DDBY (dollar-dollar bills, y’all) reads accounts and transactions (posted and pending) through SimpleFIN, saves them in SQLite, and lets you browse the data in Vue. No account credentials are entered into the site.
+A local-first personal finance dashboard. DDBY (dollar-dollar bills, y’all) reads accounts and transactions (posted and pending) through SimpleFIN, saves them in SQLite, and serves a Vue SPA from a single static Go binary. No bank credentials are entered into the site.
 
-## Requirements
+## Run with Docker (Unraid / LAN)
 
-- Node.js 22.13 or newer (Node's built-in SQLite module is used)
+DDBY ships as a minimal `scratch` container image with the compiled frontend embedded in the Go binary. All persistent data (the SQLite database and the SimpleFIN access file) lives under `/app/data`.
+
+> **Access control:** DDBY has no built-in login and trusts clients on your LAN. Do not expose it directly to the public internet without placing it behind an authenticated reverse proxy or VPN such as Tailscale.
+
+```sh
+docker run -d \
+  --name ddby \
+  --restart unless-stopped \
+  -p 3001:3001 \
+  -v /path/to/appdata/ddby:/app/data \
+  ghcr.io/lancewilhelm/ddby:edge
+```
+
+To connect SimpleFIN Bridge, create a setup token in [SimpleFIN Bridge](https://bridge.simplefin.org/) and claim it inside the container:
+
+```sh
+docker exec -it ddby /app/ddby claim
+```
+
+Paste the setup token at the prompt and press Enter. The token stays hidden while you paste, and the claimed access URL is saved to `/app/data/simplefin-access` with owner-only permissions. You can also supply `SIMPLEFIN_ACCESS_URL` directly via an environment variable, or pass `SIMPLEFIN_SETUP_TOKEN` to `ddby claim` for non-interactive setup.
+
+### Environment variables
+
+| Variable | Container default | Local default | Purpose |
+| --- | --- | --- | --- |
+| `HOST` | `0.0.0.0` | `127.0.0.1` | Listen address |
+| `PORT` | `3001` | `3001` | Listen port |
+| `DATABASE_PATH` | `/app/data/ledger.sqlite` | `data/ledger.sqlite` | SQLite database file path |
+| `SIMPLEFIN_ACCESS_FILE` | `/app/data/simplefin-access` | `.local/simplefin-access` | File containing the SimpleFIN access URL |
+| `SIMPLEFIN_ACCESS_URL` | *(unset)* | *(unset)* | Direct SimpleFIN access URL (overrides `SIMPLEFIN_ACCESS_FILE`) |
+| `TRUSTED_ORIGINS` | *(unset)* | *(unset)* | Optional comma-separated list of extra allowed browser origins |
+
+## Local development
+
+### Requirements
+
+- Go 1.27 or newer
+- Node.js 22.13 or newer
 - A [SimpleFIN Bridge](https://bridge.simplefin.org/) account and setup token
 
-## Get started
+### Setup
 
 ```sh
 npm install
-```
-
-Create a setup token in SimpleFIN Bridge, then run this command in a terminal:
-
-```sh
 npm run setup:simplefin
 ```
 
-Paste the setup token at the prompt and press Enter. The token stays hidden while you paste. This command works in zsh, bash, and other shells.
-
-DDBY claims the setup token once and stores the resulting access URL in `.local/simplefin-access` with owner-only permissions. Keep this file private and back it up securely. A setup token cannot be claimed twice.
-
-For non-interactive setup, provide `SIMPLEFIN_SETUP_TOKEN` as an environment variable. You can also provide an existing access URL through `SIMPLEFIN_ACCESS_URL`, or set `SIMPLEFIN_ACCESS_FILE` to the path of a protected file containing the URL. Environment variables can also be placed in the ignored `.env` file. Do not commit credentials.
+To run locally with hot reload, start the Go API server in one terminal and the Vite dev server (which proxies `/api` to Go) in another:
 
 ```sh
+npm run dev:api
 npm run dev
 ```
 
-Open http://127.0.0.1:3001. The development server serves both the Vue app and the API on this one address. Vue changes reload automatically. Restart the server after changing server code. For a production-style process, run `npm run build` followed by `npm start` and open the same address. The server listens only on loopback; this app has no user authentication and is intended for a trusted local computer, not public hosting.
+For a single-binary production build:
+
+```sh
+npm run build
+npm run build:server
+./bin/ddby
+```
+
+Open http://127.0.0.1:3001. Environment variables can also be placed in the ignored `.env` file. Do not commit credentials.
 
 ## Using it
 
@@ -57,6 +94,6 @@ History begins when DDBY first records a snapshot. Earlier account balances were
 
 SimpleFIN Bridge expects 24 or fewer account requests per day; each sync or month of history can consume one or more requests. A request can take several minutes, including time spent following SimpleFIN redirects. If some connections fail, accounts that synced are still saved and the failing connections are listed; the range is not recorded, so the next sync requests it again. If nothing could be synced, the error is shown. A long sync may save earlier successful chunks even if a later one fails. Posted transactions that disappear or receive a new ID upstream are not automatically deleted or matched.
 
-The default database is `data/ledger.sqlite` (plus SQLite's temporary WAL files). Set `DATABASE_PATH` to change it; keep the database and its directory private, and use a SQLite-aware backup when the app is running. The access file and database are ignored by Git. Existing databases from other applications are not migrated.
+The default local database is `data/ledger.sqlite` (plus SQLite's temporary WAL files). Set `DATABASE_PATH` to change it; keep the database and its directory private, and use a SQLite-aware backup when the app is running. The access file and database are ignored by Git.
 
-Run `npm test` to exercise the import and storage behavior. SimpleFIN's [protocol](https://www.simplefin.org/protocol.html) and [developer guide](https://beta-bridge.simplefin.org/info/developers) describe the upstream response and limits.
+Run `go test ./...` and `npm test` to exercise the backend and chart behavior. SimpleFIN's [protocol](https://www.simplefin.org/protocol.html) and [developer guide](https://beta-bridge.simplefin.org/info/developers) describe the upstream response and limits.

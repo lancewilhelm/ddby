@@ -1,0 +1,36 @@
+name: Test
+
+on:
+  pull_request:
+  workflow_call:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.3'
+          cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+      - name: Verify multi-arch static Go builds
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /tmp/ddby-linux-amd64 ./cmd/ddby
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o /tmp/ddby-linux-arm64 ./cmd/ddby
+      - name: Build production container
+        run: docker build -t ddby:ci .
+      - name: Verify container temporary directory permissions
+        run: |
+          set -o pipefail
+          container=$(docker create --tmpfs /app/data ddby:ci)
+          trap 'docker rm -v "$container" >/dev/null' EXIT
+          docker export "$container" | tar -tvf - tmp/ | grep '^drwxrwxrwt '

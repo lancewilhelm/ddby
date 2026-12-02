@@ -1,0 +1,200 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+
+	_ "modernc.org/sqlite"
+)
+
+const schemaSQL = `
+CREATE TABLE IF NOT EXISTS accounts (
+	key TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	institution TEXT NOT NULL,
+	currency TEXT NOT NULL,
+	balance TEXT NOT NULL,
+	available_balance TEXT,
+	balance_date INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS manual_accounts (
+	account_key TEXT PRIMARY KEY REFERENCES accounts(key)
+);
+CREATE TABLE IF NOT EXISTS account_settings (
+	account_key TEXT PRIMARY KEY REFERENCES accounts(key),
+	account_type TEXT NOT NULL DEFAULT 'unclassified',
+	included INTEGER NOT NULL DEFAULT 1,
+	sign_mode TEXT,
+	balance_override TEXT
+);
+CREATE TABLE IF NOT EXISTS transactions (
+	account_key TEXT NOT NULL REFERENCES accounts(key),
+	id TEXT NOT NULL,
+	posted INTEGER NOT NULL,
+	transacted_at INTEGER,
+	amount TEXT NOT NULL,
+	description TEXT NOT NULL,
+	pending INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (account_key, id)
+);
+CREATE INDEX IF NOT EXISTS transactions_posted ON transactions(posted DESC);
+CREATE TABLE IF NOT EXISTS net_worth_snapshots (
+	id INTEGER PRIMARY KEY,
+	captured_at INTEGER NOT NULL,
+	reason TEXT NOT NULL,
+	included INTEGER NOT NULL,
+	unclassified INTEGER NOT NULL,
+	excluded INTEGER NOT NULL,
+	invalid INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS net_worth_snapshot_totals (
+	snapshot_id INTEGER NOT NULL REFERENCES net_worth_snapshots(id),
+	currency TEXT NOT NULL,
+	net_worth TEXT NOT NULL,
+	assets TEXT NOT NULL,
+	liabilities TEXT NOT NULL,
+	account_count INTEGER NOT NULL,
+	PRIMARY KEY (snapshot_id, currency)
+);
+CREATE TABLE IF NOT EXISTS net_worth_snapshot_accounts (
+	snapshot_id INTEGER NOT NULL REFERENCES net_worth_snapshots(id),
+	account_key TEXT NOT NULL,
+	name TEXT NOT NULL,
+	source TEXT NOT NULL,
+	currency TEXT NOT NULL,
+	reported_balance TEXT NOT NULL,
+	balance_date INTEGER NOT NULL,
+	balance_override TEXT,
+	account_type TEXT NOT NULL,
+	included INTEGER NOT NULL,
+	sign_mode TEXT,
+	PRIMARY KEY (snapshot_id, account_key)
+);
+CREATE TABLE IF NOT EXISTS imports (
+	id INTEGER PRIMARY KEY,
+	start INTEGER NOT NULL,
+	end INTEGER NOT NULL,
+	kind TEXT NOT NULL,
+	completed_at INTEGER NOT NULL
+);
+`
+
+// Open opens (and initializes if needed) a SQLite database at path (or ":memory:").
+func Open(ctx context.Context, path string) (*sql.DB, string, error) {
+	trimmed := strings.TrimSpace(path)
+	if trimmed == "" {
+		trimmed = "data/ledger.sqlite"
+	}
+
+	isMemory := trimmed == ":memory:"
+	var resolved string
+	var dsn string
+
+	if isMemory {
+		resolved = ":memory:"
+		dsn = "file::memory:?_pragma=foreign_keys(1)&_pragma=busy_timeout(10000)&_txlock=immediate"
+	} else {
+		abs, err := filepath.Abs(trimmed)
+		if err != nil {
+			return nil, "", fmt.Errorf("resolve database path %q: %w", trimmed, err)
+		}
+		resolved = abs
+		if err := os.MkdirAll(filepath.Dir(resolved), 0o700); err != nil {
+			return nil, "", fmt.Errorf("create database directory: %w", err)
+		}
+		q := url.Values{}
+		q.Add("_pragma", "foreign_keys(1)")
+		q.Add("_pragma", "busy_timeout(10000)")
+		q.Add("_pragma", "journal_mode(WAL)")
+		q.Add("_pragma", "synchronous(NORMAL)")
+		q.Add("_txlock", "immediate")
+		dsn = "file:" + filepath.ToSlash(resolved) + "?" + q.Encode()
+	}
+
+	sqlDB, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, "", fmt.Errorf("open sqlite %q: %w", resolved, err)
+	}
+
+	// Single connection for in-memory DBs; small pool for file-backed WAL DBs.
+	if isMemory {
+		sqlDB.SetMaxOpenConns(1)
+		sqlDB.SetMaxIdleConns(1)
+	} else {
+		sqlDB.SetMaxOpenConns(4)
+		sqlDB.SetMaxIdleConns(4)
+	}
+
+	if err := sqlDB.PingContext(ctx); err != nil {
+		_ = sqlDB.Close()
+		return nil, "", fmt.Errorf("ping sqlite %q: %w", resolved, err)
+	}
+
+	if !isMemory {
+		// Best-effort owner-only permissions matching the Node server; ignores
+		// filesystems (e.g. certain bind mounts) that disallow chmod.
+		_ = os.Chmod(resolved, 0o600)
+		if _, err := sqlDB.ExecContext(ctx, "PRAGMA journal_mode = WAL"); err != nil {
+			_ = sqlDB.Close()
+			return nil, "", fmt.Errorf("enable WAL mode: %w", err)
+		}
+	}
+	if _, err := sqlDB.ExecContext(ctx, "PRAGMA foreign_keys = ON"); err != nil {
+		_ = sqlDB.Close()
+		return nil, "", fmt.Errorf("enable foreign_keys: %w", err)
+	}
+	if _, err := sqlDB.ExecContext(ctx, schemaSQL); err != nil {
+		_ = sqlDB.Close()
+		return nil, "", fmt.Errorf("initialize schema: %w", err)
+	}
+
+	if err := ensurePendingColumn(ctx, sqlDB); err != nil {
+		_ = sqlDB.Close()
+		return nil, "", err
+	}
+
+	return sqlDB, resolved, nil
+}
+
+// ensurePendingColumn migrates databases created before pending transactions were stored.
+func ensurePendingColumn(ctx context.Context, sqlDB *sql.DB) error {
+	rows, err := sqlDB.QueryContext(ctx, "PRAGMA table_info(transactions)")
+	if err != nil {
+		return fmt.Errorf("inspect transactions columns: %w", err)
+	}
+	hasPending := false
+	for rows.Next() {
+		var (
+			cid       int
+			name      string
+			colType   string
+			notNull   int
+			dfltValue sql.NullString
+			pk        int
+		)
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &dfltValue, &pk); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("scan table_info: %w", err)
+		}
+		if name == "pending" {
+			hasPending = true
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("close table_info: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterate table_info: %w", err)
+	}
+	if !hasPending {
+		if _, err := sqlDB.ExecContext(ctx, "ALTER TABLE transactions ADD COLUMN pending INTEGER NOT NULL DEFAULT 0"); err != nil {
+			return fmt.Errorf("add pending column: %w", err)
+		}
+	}
+	return nil
+}

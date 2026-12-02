@@ -1,0 +1,22 @@
+.git
+.github
+.DS_Store
+
+# Local build artifacts
+dist
+bin
+ddby
+
+# Local dependencies
+node_modules
+
+# Local runtime data & credentials
+data
+.local
+
+# Logs
+*.log
+
+.env
+.env.*
+!.env.example

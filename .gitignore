@@ -1,6 +1,11 @@
-# Dependencies and build output
+# Dependencies and build output (keep dist/.gitkeep for //go:embed)
 node_modules
-dist
+dist/*
+!dist/.gitkeep
+
+# Go build outputs
+/bin/
+/ddby
 
 # Logs
 logs
