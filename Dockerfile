@@ -49,10 +49,7 @@ RUN mkdir -p /rootfs/etc /rootfs/app/data /rootfs/tmp && \
 FROM scratch
 
 COPY --from=go-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
-COPY --from=go-build /rootfs/etc/passwd /etc/passwd
-COPY --from=go-build /rootfs/etc/group /etc/group
-COPY --from=go-build /rootfs/app /app
-COPY --from=go-build /rootfs/tmp /tmp
+COPY --from=go-build /rootfs /
 COPY --from=go-build /out/ddby /app/ddby
 
 WORKDIR /app
