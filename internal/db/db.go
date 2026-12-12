@@ -42,6 +42,31 @@ CREATE TABLE IF NOT EXISTS transactions (
 	pending INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY (account_key, id)
 );
+CREATE TABLE IF NOT EXISTS sync_runs (
+ id INTEGER PRIMARY KEY, started INTEGER NOT NULL, finished INTEGER,
+ action TEXT NOT NULL, status TEXT NOT NULL, detail TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS sync_requests (requested INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS account_refresh (
+ account_key TEXT PRIMARY KEY REFERENCES accounts(key), refreshed INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS category_rules (
+ pattern TEXT PRIMARY KEY COLLATE NOCASE, category TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS category_overrides (
+ account_key TEXT, id TEXT, category TEXT NOT NULL,
+ PRIMARY KEY(account_key,id),
+ FOREIGN KEY(account_key,id) REFERENCES transactions(account_key,id) ON DELETE CASCADE
+);
+CREATE VIEW IF NOT EXISTS categorized AS
+ SELECT t.*, coalesce(o.category,r.category,'Uncategorized') category,
+ CASE WHEN o.category IS NOT NULL THEN 'Manual' WHEN r.pattern IS NOT NULL THEN 'Rule' ELSE 'Unmatched' END source,
+ CASE WHEN o.category IS NULL THEN r.pattern END matched
+ FROM transactions t LEFT JOIN category_overrides o USING(account_key,id)
+ LEFT JOIN category_rules r ON r.pattern = (
+   SELECT pattern FROM category_rules WHERE instr(lower(t.description),lower(pattern))>0
+   ORDER BY length(pattern) DESC,pattern LIMIT 1
+ );
 CREATE INDEX IF NOT EXISTS transactions_posted ON transactions(posted DESC);
 CREATE TABLE IF NOT EXISTS net_worth_snapshots (
 	id INTEGER PRIMARY KEY,

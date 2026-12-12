@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/lancewilhelm/ddby/internal/mcpserver"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -31,6 +34,12 @@ func main() {
 
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "mcp", "backup":
+			if err := runLocal(cfg); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
 		case "claim":
 			if err := runClaim(cfg); err != nil {
 				fmt.Fprintln(os.Stderr, err.Error())
@@ -64,6 +73,8 @@ func printUsage() {
 Commands:
   serve     Start the DDBY web server (default)
   claim     Claim a SimpleFIN setup token and save the access URL
+  backup    Write a verified SQLite backup
+  mcp       Run read-only MCP over stdio
   version   Print the DDBY version`)
 }
 
@@ -127,7 +138,25 @@ func runServer(cfg config.Config) error {
 		return fmt.Errorf("open embedded web assets: %w", err)
 	}
 
+	var remote http.HandlerFunc
+	if token := strings.TrimSpace(os.Getenv("MCP_TOKEN")); token != "" {
+		if len(token) < 32 {
+			return errors.New("MCP_TOKEN needs at least 32 characters")
+		}
+		remote = mcpserver.HTTP(mcpserver.New(sqlDB, version), token)
+	}
+	var interval time.Duration
+	if raw := os.Getenv("SYNC_INTERVAL"); raw != "" {
+		interval, err = time.ParseDuration(raw)
+		if err != nil || interval < time.Hour {
+			return errors.New("SYNC_INTERVAL must be at least 1h")
+		}
+	}
+	if _, err := sqlDB.ExecContext(ctx, "UPDATE sync_runs SET status='interrupted',finished=? WHERE status='running'", time.Now().Unix()); err != nil {
+		return err
+	}
 	handler := httpapi.New(httpapi.Options{
+		MCP: remote, Interval: interval,
 		DB:    sqlDB,
 		WebFS: webFS,
 		AccessURL: func() (string, error) {
@@ -138,6 +167,25 @@ func runServer(cfg config.Config) error {
 		Logger:         logger,
 	})
 
+	if interval > 0 {
+		go handler.Schedule(ctx, interval)
+	}
+	if dir := os.Getenv("DAILY_BACKUP_DIR"); dir != "" {
+		go func() {
+			ticker := time.NewTicker(time.Hour)
+			defer ticker.Stop()
+			for {
+				if err := db.Daily(ctx, sqlDB, dir, time.Now()); err != nil {
+					logger.Error("daily backup failed", "error", err)
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+				}
+			}
+		}()
+	}
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr(),
 		Handler:           handler,
@@ -168,4 +216,25 @@ func runServer(cfg config.Config) error {
 		defer cancel()
 		return srv.Shutdown(shutdownCtx)
 	}
+}
+
+func runLocal(cfg config.Config) error {
+	ctx := context.Background()
+	d, err := db.ReadOnly(ctx, cfg.DatabasePath)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if os.Args[1] == "mcp" {
+		return mcpserver.New(d, version).Run(ctx, &mcp.StdioTransport{})
+	}
+	path := filepath.Join(filepath.Dir(cfg.DatabasePath), "backups", "manual-"+time.Now().UTC().Format("20060102T150405Z")+".sqlite")
+	if len(os.Args) > 2 {
+		path = os.Args[2]
+	}
+	if err := db.Backup(ctx, d, path); err != nil {
+		return err
+	}
+	fmt.Println(path)
+	return nil
 }
