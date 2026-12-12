@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
-import { CircleAlert, Landmark, TriangleAlert, LayoutDashboard, Monitor, Moon, Sun, WalletCards, X } from '@lucide/vue'
+import { ChartColumn, History, CircleAlert, Landmark, TriangleAlert, LayoutDashboard, Monitor, Moon, Sun, WalletCards, X } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -42,6 +42,8 @@ const navItems = [
   { to: '/', name: 'overview', label: 'Overview', icon: LayoutDashboard },
   { to: '/accounts', name: 'accounts', label: 'Accounts', icon: Landmark },
   { to: '/transactions', name: 'transactions', label: 'Transactions', icon: WalletCards },
+  { to: '/insights', name: 'insights', label: 'Insights', icon: ChartColumn },
+  { to: '/activity', name: 'activity', label: 'Sync activity', icon: History },
 ]
 const pageLabel = computed(() => navItems.find(item => item.name === route.name)?.label ?? 'Overview')
 
@@ -51,7 +53,16 @@ async function api(path, options) {
   if (!response.ok) throw new Error(result.error || 'Something went wrong.')
   return result
 }
-async function loadOverview() { overview.value = await api('/api/overview') }
+let revision = 0
+async function loadOverview(background = false) {
+  const request = ++revision
+  const next = await api('/api/overview')
+  if (request === revision && (!background || JSON.stringify(next) !== JSON.stringify(overview.value))) overview.value = next
+}
+const refreshTimer = setInterval(() => {
+  if (!document.hidden && !busy.value && !loading.value) loadOverview(true).catch(() => {})
+}, 60000)
+onUnmounted(() => clearInterval(refreshTimer))
 async function saveAccount(settings) {
   await api('/api/account-settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) })
   try { await loadOverview() } catch { error.value = 'Account saved, but the overview could not refresh. Reload the page to try again.' }
@@ -80,7 +91,7 @@ async function run(action) {
 onMounted(async () => { try { await loadOverview() } catch (e) { error.value = e.message } finally { loading.value = false } })
 
 const navClass = active => [
-  'flex h-11 items-center gap-3 rounded-lg border-2 px-3 text-sm font-semibold transition-[background-color,color,box-shadow]',
+  'flex md:h-11 items-center gap-3 rounded-lg border-2 md:px-3 text-sm font-semibold transition-[background-color,color,box-shadow]',
   active
     ? 'border-edge bg-lime text-[#201d2b] shadow-brutal-sm dark:border-lime'
     : 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -122,18 +133,18 @@ const navClass = active => [
 
       <main class="min-w-0 flex-1 md:ml-60">
         <!-- Top bar (doubles as mobile nav) -->
-        <header class="sticky top-0 z-10 flex h-14 items-center justify-between gap-4 border-b-2 border-edge bg-card px-4 md:static md:h-[72px] md:border-b md:border-border md:px-12">
+        <header class="sticky top-0 z-10 flex h-14 items-center justify-between gap-1 border-b-2 border-edge bg-card px-4 md:static md:h-[72px] md:border-b md:border-border md:px-12">
           <RouterLink to="/" class="flex items-center gap-2 font-heading text-2xl font-bold tracking-[-0.07em] md:hidden" aria-label="DDBY home">
             <span class="grid size-8 -rotate-[7deg] place-items-center rounded-md border-2 border-[#201d2b] bg-lime pr-0.5 text-base tracking-[-0.2em] text-[#201d2b]" aria-hidden="true">$$</span>
-            <span>DDBY<span class="text-violet">.</span></span>
+            <span class="hidden min-[345px]:inline">DDBY<span class="text-violet">.</span></span>
           </RouterLink>
           <div class="hidden font-mono text-[11px] tracking-wide text-muted-foreground uppercase md:block">
             DDBY <span class="mx-2.5 opacity-40">/</span> <span class="text-foreground">{{ pageLabel }}</span>
           </div>
-          <nav class="flex items-center gap-1 md:hidden" aria-label="Main navigation">
+          <nav class="flex items-center gap-0.5 md:hidden" aria-label="Main navigation">
             <Tooltip v-for="item in navItems" :key="item.name">
               <TooltipTrigger as-child>
-                <RouterLink :to="item.to" :aria-label="item.label" :class="[navClass(route.name === item.name), 'size-10 justify-center px-0']">
+                <RouterLink :to="item.to" :aria-label="item.label" :class="[navClass(route.name === item.name), 'h-10 w-8 min-[370px]:w-10 justify-center']">
                   <component :is="item.icon" class="size-[18px]" />
                 </RouterLink>
               </TooltipTrigger>
@@ -141,7 +152,7 @@ const navClass = active => [
             </Tooltip>
             <Tooltip>
               <TooltipTrigger as-child>
-                <Button variant="ghost" size="icon" :aria-label="`Appearance: ${currentTheme.label}. Switch to ${nextTheme.label}`" @click="theme = nextTheme.value">
+                <Button variant="ghost" size="icon-sm" :aria-label="`Appearance: ${currentTheme.label}. Switch to ${nextTheme.label}`" @click="theme = nextTheme.value">
                   <component :is="currentTheme.icon" />
                 </Button>
               </TooltipTrigger>

@@ -204,6 +204,9 @@ func FetchAccounts(ctx context.Context, client HTTPDoer, accessValue string, sta
 		req.Header.Set("Authorization", authHeader)
 
 		resp, err = client.Do(req)
+		if errors.Is(err, ErrBudget) {
+			return nil, err
+		}
 		if err != nil {
 			if errors.Is(err, context.DeadlineExceeded) || errors.Is(reqCtx.Err(), context.DeadlineExceeded) {
 				return nil, errors.New("SimpleFIN did not respond within 5 minutes. Try syncing again later.")
@@ -421,6 +424,11 @@ func SaveImport(ctx context.Context, sqlDB *sql.DB, data *AccountSet, start, end
 		}
 		if _, err := accountStmt.ExecContext(ctx, key, *account.Name, institution, *account.Currency, *account.Balance, avail, int64(*account.BalanceDate)); err != nil {
 			return err
+		}
+		if kind == "sync" {
+			if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO account_refresh VALUES (?,?)", key, now); err != nil {
+				return err
+			}
 		}
 		if opts.ReplacePending {
 			if _, err := clearPendingStmt.ExecContext(ctx, key); err != nil {
@@ -743,3 +751,5 @@ func decodeBase64Flexible(s string) ([]byte, error) {
 	}
 	return base64.RawStdEncoding.DecodeString(strings.TrimRight(cleaned, "="))
 }
+
+var ErrBudget = errors.New("DDBY has reached the SimpleFIN request limit for the last 24 hours.")

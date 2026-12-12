@@ -141,20 +141,26 @@ type ImportRecord struct {
 
 // TransactionRow represents one joined transaction row returned by GET /api/transactions.
 type TransactionRow struct {
-	AccountKey   string `json:"account_key"`
-	ID           string `json:"id"`
-	Posted       int64  `json:"posted"`
-	TransactedAt *int64 `json:"transacted_at"`
-	Amount       string `json:"amount"`
-	Description  string `json:"description"`
-	Pending      int    `json:"pending"`
-	AccountName  string `json:"account_name"`
-	Institution  string `json:"institution"`
-	Currency     string `json:"currency"`
+	Category     string  `json:"category"`
+	Source       string  `json:"source"`
+	Matched      *string `json:"matched"`
+	AccountKey   string  `json:"account_key"`
+	ID           string  `json:"id"`
+	Posted       int64   `json:"posted"`
+	TransactedAt *int64  `json:"transacted_at"`
+	Amount       string  `json:"amount"`
+	Description  string  `json:"description"`
+	Pending      int     `json:"pending"`
+	AccountName  string  `json:"account_name"`
+	Institution  string  `json:"institution"`
+	Currency     string  `json:"currency"`
 }
 
 // TransactionFilter specifies query parameters for GET /api/transactions.
 type TransactionFilter struct {
+	Currency  string
+	Category  string
+	All       bool
 	Account   string
 	Search    string
 	Direction string
@@ -183,11 +189,11 @@ func ListAccounts(ctx context.Context, q DBTX) ([]Account, error) {
 	accounts := make([]Account, 0)
 	for rows.Next() {
 		var (
-			acc       Account
-			avail     sql.NullString
-			included  int
-			signMode  sql.NullString
-			override  sql.NullString
+			acc      Account
+			avail    sql.NullString
+			included int
+			signMode sql.NullString
+			override sql.NullString
 		)
 		if err := rows.Scan(
 			&acc.Key, &acc.Name, &acc.Institution, &acc.Currency, &acc.Balance, &avail, &acc.BalanceDate,
@@ -701,6 +707,14 @@ func ListTransactions(ctx context.Context, q DBTX, filter TransactionFilter) ([]
 	where := make([]string, 0, 4)
 	params := make([]any, 0, 5)
 
+	if filter.Currency != "" {
+		where = append(where, "t.account_key IN (SELECT key FROM accounts WHERE currency=?)")
+		params = append(params, filter.Currency)
+	}
+	if filter.Category != "" {
+		where = append(where, "t.category = ? COLLATE NOCASE")
+		params = append(params, filter.Category)
+	}
 	if filter.Account != "" {
 		where = append(where, "t.account_key = ?")
 		params = append(params, filter.Account)
@@ -731,7 +745,7 @@ func ListTransactions(ctx context.Context, q DBTX, filter TransactionFilter) ([]
 	}
 
 	var count int
-	if err := q.QueryRowContext(ctx, fmt.Sprintf("SELECT COUNT(*) FROM transactions t %s", clause), params...).Scan(&count); err != nil {
+	if err := q.QueryRowContext(ctx, fmt.Sprintf("SELECT COUNT(*) FROM categorized t %s", clause), params...).Scan(&count); err != nil {
 		return nil, 0, 0, err
 	}
 
@@ -742,15 +756,20 @@ func ListTransactions(ctx context.Context, q DBTX, filter TransactionFilter) ([]
 		offset = 1_000_000
 	}
 
-	queryParams := append(append([]any{}, params...), offset)
+	limit := 50
+	if filter.All {
+		limit = -1
+		offset = 0
+	}
+	queryParams := append(params, limit, offset)
 	rows, err := q.QueryContext(ctx, fmt.Sprintf(`
 		SELECT t.account_key, t.id, t.posted, t.transacted_at, t.amount, t.description, t.pending,
-		       a.name AS account_name, a.institution, a.currency
-		FROM transactions t
+		       a.name AS account_name, a.institution, a.currency,t.category,t.source,t.matched
+		FROM categorized t
 		JOIN accounts a ON a.key = t.account_key
 		%s
-		ORDER BY t.pending DESC, t.posted DESC, t.id DESC
-		LIMIT 50 OFFSET ?
+		ORDER BY t.pending DESC, t.posted DESC, t.id DESC,t.account_key
+		LIMIT ? OFFSET ?
 	`, clause), queryParams...)
 	if err != nil {
 		return nil, 0, 0, err
@@ -765,7 +784,7 @@ func ListTransactions(ctx context.Context, q DBTX, filter TransactionFilter) ([]
 		)
 		if err := rows.Scan(
 			&row.AccountKey, &row.ID, &row.Posted, &transactedAt, &row.Amount, &row.Description, &row.Pending,
-			&row.AccountName, &row.Institution, &row.Currency,
+			&row.AccountName, &row.Institution, &row.Currency, &row.Category, &row.Source, &row.Matched,
 		); err != nil {
 			return nil, 0, 0, err
 		}

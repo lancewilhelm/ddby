@@ -34,3 +34,5 @@ jobs:
           container=$(docker create --tmpfs /app/data ddby:ci)
           trap 'docker rm -v "$container" >/dev/null' EXIT
           docker export "$container" | tar -tvf - tmp/ | grep '^drwxrwxrwt '
+      - name: Check persistence and restore with Unraid UID and GID
+        run: bash scripts/test-container.sh

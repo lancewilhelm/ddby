@@ -82,18 +82,85 @@ The container runs as the non-root user `ddby` (UID `1001`, GID `1001`) by defau
 | `SIMPLEFIN_ACCESS_URL` | *(unset)* | *(unset)* | Direct SimpleFIN access URL (overrides `SIMPLEFIN_ACCESS_FILE`) |
 | `TRUSTED_ORIGINS` | *(unset)* | *(unset)* | Optional comma-separated list of extra allowed browser origins |
 
+## Categories and reports
+
+In **Transactions**, select the category under a description to edit a posted transaction. Check **Apply a merchant rule** to match a phrase across accounts. You can also add, rename or remove rules under **Merchant rules**. Rules start empty. No transaction descriptions go to an AI service.
+
+1. A manual category applies to one account and transaction ID. Choose **Use automatic category** to remove it. Pending charges can disappear or change IDs, so you can only set merchant rules for them.
+2. Rules match literal text anywhere in a description, ignoring ASCII case. The longest phrase wins. Equal lengths use alphabetical order under SQLite NOCASE. For example, “Market Cafe” can match Dining while “Market” matches Groceries. A rule change applies immediately to historical and future rows.
+3. Everything else remains **Uncategorized**. The label shows the source. Select it to see the matching phrase.
+
+Use **Export CSV** to download all transactions that match the current filters across all pages. The history export on **Insights** includes every recorded snapshot and its totals by currency. Spreadsheet-sensitive text may have a leading apostrophe.
+
+**Insights** groups posted activity by UTC month and currency across all imported accounts, including those excluded from net worth. Income includes all inflows, including refunds. Spending includes all outflows. Savings is the difference. Mark both sides of transfers and card payments as **Transfer** to omit them from cash flow and recurring expenses. Expand a month to inspect spending by category. Missing months are omitted. Partial imports can skew these figures.
+
+Possible recurring expenses require three consecutive debits with the same account, currency, amount and description after ignoring case and extra whitespace. Both gaps must fit the same range in days, either 6–8, 13–15, 26–35, 80–100 or 350–380. This can miss variable bills and can include old subscriptions. Check the last payment date.
+
+Compare any two snapshots to see which accounts changed net worth. The comparison uses each snapshot's settings and treats a missing or excluded account as a zero contribution.
+
+## Scheduling and backups
+
+These features are off by default. Set environment variables on the server or container and restart it.
+
+- `SYNC_INTERVAL=6h` checks for a due sync at startup and once a minute. The minimum interval is one hour. Manual and scheduled sync attempts reset the timer. History requests do not. DDBY limits each ledger to 24 account requests in a rolling 24 hours, counting failures, redirects and chunks. Other apps using the same SimpleFIN account have separate usage. Leave room for retries and history imports.
+- **Sync activity** shows the 50 latest runs and when each imported account was last received during a sync. Recording begins after the upgrade. A partial run can save data. Check SimpleFIN Bridge for connection problems. The overview checks for changes once a minute while the tab is visible.
+- `DAILY_BACKUP_DIR=/app/data/daily` creates a verified SQLite backup on startup and checks hourly for a new UTC day. Use a dedicated writable directory that supports hard links. DDBY removes files named `ddby-YYYY-MM-DD.sqlite` older than the latest 14 calendar days in that directory. For protection against drive failure, mount a separate backup location.
+
+For a one-time backup while DDBY runs, use `docker exec ddby /app/ddby backup` or locally `./bin/ddby backup`. The command prints the path under the database's `backups` directory. You may supply an unused destination filename. Backups contain private financial data including rules and settings. Keep the SimpleFIN access file separately.
+
+### Restore on Unraid
+
+1. Stop the DDBY container. Keep the original database and its WAL and SHM files together and untouched.
+2. Copy the chosen backup to a fresh filename such as `restored.sqlite` under the mounted appdata directory. Give the container user read and write access. Set `DATABASE_PATH=/app/data/restored.sqlite`. Temporarily unset `SYNC_INTERVAL` and `DAILY_BACKUP_DIR`.
+3. Start DDBY and check balances, categories and snapshot history. To roll back, stop DDBY and switch the path back to the original file. Restore the schedule and backup settings once satisfied.
+
+## Connect an MCP client
+
+DDBY offers six read-only tools. They read the same ledger as the dashboard. They cannot sync, modify categories or retrieve the SimpleFIN access file. Clients can see financial records and may send them to their model provider. Connect only trusted clients.
+
+| Tool | Result |
+| --- | --- |
+| `accounts` | Account keys, balances, settings and tracked totals |
+| `transactions` | 50 rows per page with optional `account`, `currency`, `month`, `direction`, `search`, `category` and `offset` filters |
+| `category_rules` | Merchant phrases in matching order |
+| `insights` | Monthly totals, category spending and possible recurring expenses |
+| `net_worth_history` | Snapshot IDs, timestamps and totals |
+| `net_worth_changes` | Account contributions for snapshot IDs `from` and `to` |
+
+### Local stdio
+
+Start the updated web server once to initialize the schema. Then configure your client to launch the binary with the argument `mcp` and an absolute `DATABASE_PATH`. The web server can be stopped for this mode. A client on the same Docker host can instead run the following configuration while the container is running. Use `-i` without a TTY.
+
+```json
+{
+  "mcpServers": {
+    "ddby": {
+      "command": "docker",
+      "args": ["exec", "-i", "ddby", "/app/ddby", "mcp"]
+    }
+  }
+}
+```
+
+### Remote Streamable HTTP
+
+Set `MCP_TOKEN` to a private random value of at least 32 characters, for example the output of `openssl rand -hex 32`. Restart DDBY and configure a client that supports custom authorization headers with the URL `https://your-private-host/mcp` and header `Authorization: Bearer <your token>`. The server must be running. Use a private TLS reverse proxy that forwards only the exact `/mcp` route and preserves the authorization header. The token only protects MCP. The dashboard and its API still trust the LAN. Leave the variable unset to disable the HTTP endpoint.
+
+Ask your client to list the tools, then try “Show my last three months of cash flow by currency.” An AI client can suggest rules for unmatched transactions. You decide which rules to enter in DDBY.
+
 ## Local development
 
 ### Requirements
 
-- Go 1.27 or newer
+- Go 1.27.4 or newer
 - Node.js 22.13 or newer
-- A [SimpleFIN Bridge](https://bridge.simplefin.org/) account and setup token
+- A [SimpleFIN Bridge](https://bridge.simplefin.org/) account and setup token only for live imports
 
 ### Setup
 
 ```sh
-npm install
+npm ci
+# Optional for a new SimpleFIN connection
 npm run setup:simplefin
 ```
 
@@ -103,6 +170,8 @@ To run locally with hot reload, start the Go API server in one terminal and the 
 npm run dev:api
 npm run dev
 ```
+
+Open the URL that Vite prints (normally http://localhost:5173). The Go API listens on 127.0.0.1:3001 by default. Both processes read `PORT` from the environment or `.env`.
 
 For a single-binary production build:
 
@@ -118,7 +187,7 @@ To build the Docker image locally:
 docker build --build-arg APP_VERSION="$(git rev-parse --short=7 HEAD)" -t ddby .
 ```
 
-Open http://127.0.0.1:3001. Environment variables can also be placed in the ignored `.env` file. Do not commit credentials.
+For the single binary, open http://127.0.0.1:3001. Environment variables can also be placed in the ignored `.env` file. Do not commit credentials.
 
 ## Using it
 
@@ -148,4 +217,4 @@ SimpleFIN Bridge expects 24 or fewer account requests per day; each sync or mont
 
 The default local database is `data/ledger.sqlite` (plus SQLite's temporary WAL files). Set `DATABASE_PATH` to change it; keep the database and its directory private, and use a SQLite-aware backup when the app is running. The access file and database are ignored by Git.
 
-Run `go test ./...` and `npm test` to exercise the backend and chart behavior. SimpleFIN's [protocol](https://www.simplefin.org/protocol.html) and [developer guide](https://beta-bridge.simplefin.org/info/developers) describe the upstream response and limits.
+Run `go test ./...` and `npm test` to exercise the backend, chart and transaction behavior. Run `bash scripts/test-container.sh ddby` after a local Docker build to verify persistence and restore using synthetic data. SimpleFIN's [protocol](https://www.simplefin.org/protocol.html) and [developer guide](https://beta-bridge.simplefin.org/info/developers) describe the upstream response and limits.

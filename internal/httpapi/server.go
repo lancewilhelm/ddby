@@ -9,9 +9,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"strconv"
+
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/lancewilhelm/ddby/internal/ledger"
 	"github.com/lancewilhelm/ddby/internal/simplefin"
@@ -21,6 +22,8 @@ const maxJSONBodyBytes = 4096
 
 // Options configures the DDBY HTTP handler.
 type Options struct {
+	Interval       time.Duration
+	MCP            http.HandlerFunc
 	DB             *sql.DB
 	WebFS          fs.FS
 	AccessURL      func() (string, error)
@@ -31,6 +34,7 @@ type Options struct {
 
 // Server serves the DDBY API and embedded Vue SPA.
 type Server struct {
+	interval       time.Duration
 	db             *sql.DB
 	webFS          fs.FS
 	accessURL      func() (string, error)
@@ -62,7 +66,7 @@ func New(opts Options) *Server {
 		}
 	}
 
-	s := &Server{
+	s := &Server{interval: opts.Interval,
 		db:             opts.DB,
 		webFS:          opts.WebFS,
 		accessURL:      accessFn,
@@ -72,6 +76,13 @@ func New(opts Options) *Server {
 	}
 
 	mux := http.NewServeMux()
+	s.reports(mux)
+	if opts.MCP != nil {
+		mux.HandleFunc("/mcp", s.wrapAPI(opts.MCP))
+	} else {
+		mux.HandleFunc("/mcp", http.NotFound)
+	}
+	mux.HandleFunc("GET /api/activity", s.wrapAPI(s.activity))
 	mux.HandleFunc("GET /api/health", s.wrapAPI(s.handleHealth))
 	mux.HandleFunc("GET /api/overview", s.wrapAPI(s.handleOverview))
 	mux.HandleFunc("GET /api/net-worth-history", s.wrapAPI(s.handleNetWorthHistory))
@@ -155,12 +166,18 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		s.writeInternalError(w, "count transactions", err)
 		return
 	}
+	var snapshot int64
+	if err := s.db.QueryRowContext(ctx, "SELECT coalesce(max(id),0) FROM net_worth_snapshots").Scan(&snapshot); err != nil {
+		s.writeInternalError(w, "get latest snapshot", err)
+		return
+	}
 	accessVal, err := s.accessURL()
 	if err != nil {
 		s.writeInternalError(w, "read simplefin access", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"revision":         snapshot,
 		"configured":       accessVal != "",
 		"accounts":         accounts,
 		"imports":          imports,
@@ -239,15 +256,7 @@ func (s *Server) handleAccountSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleTransactions(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset"))
-	rows, count, clampedOffset, err := ledger.ListTransactions(r.Context(), s.db, ledger.TransactionFilter{
-		Account:   q.Get("account"),
-		Search:    q.Get("search"),
-		Direction: q.Get("direction"),
-		Month:     q.Get("month"),
-		Offset:    offset,
-	})
+	rows, count, clampedOffset, err := ledger.ListTransactions(r.Context(), s.db, filter(r))
 	if err != nil {
 		s.writeInternalError(w, "list transactions", err)
 		return
@@ -261,34 +270,9 @@ func (s *Server) handleTransactions(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleImport(action string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !s.syncing.CompareAndSwap(false, true) {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": "An import is already in progress."})
-			return
-		}
-		defer s.syncing.Store(false)
-
-		accessVal, err := s.accessURL()
+		warnings, status, err := s.runImport(r.Context(), action)
 		if err != nil {
-			s.writeInternalError(w, "read simplefin access", err)
-			return
-		}
-		if accessVal == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "SimpleFIN is not configured. Follow the setup instructions in the README."})
-			return
-		}
-
-		var warnings []string
-		if action == "sync" {
-			warnings, err = simplefin.SyncLatest(r.Context(), s.db, s.httpClient, accessVal, 0)
-		} else {
-			warnings, err = simplefin.ImportOlder(r.Context(), s.db, s.httpClient, accessVal, 0)
-		}
-		if err != nil {
-			msg := err.Error()
-			if msg == "" {
-				msg = "Import failed."
-			}
-			writeJSON(w, http.StatusBadGateway, map[string]string{"error": msg})
+			writeJSON(w, status, map[string]string{"error": err.Error()})
 			return
 		}
 		if warnings == nil {
