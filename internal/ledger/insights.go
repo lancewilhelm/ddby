@@ -4,7 +4,7 @@ import (
 	"context"
 	"github.com/lancewilhelm/ddby/internal/decimal"
 	"sort"
-	"strings"
+	"strconv"
 	"time"
 )
 
@@ -25,6 +25,9 @@ type Recurring struct {
 	Cadence  string `json:"cadence"`
 }
 type Report struct {
+	Weeks     []Month     `json:"weeks"`
+	Alerts    []Alert     `json:"alerts"`
+	Paychecks []Recurring `json:"paychecks"`
 	Months    []Month     `json:"months"`
 	Recurring []Recurring `json:"recurring"`
 }
@@ -46,88 +49,146 @@ func cadence(a, b, c int64) string {
 	return ""
 }
 
-// Cash flow is independent of net-worth inclusion. Transfers are explicitly
-// labeled since the two sides need not arrive on the same date or account.
+// Reports use posted allocations for totals. Pattern detection uses unsplit
+// payments so parts of one purchase cannot be mistaken for repeated charges.
 func Insights(ctx context.Context, q DBTX) (Report, error) {
-	report := Report{Months: []Month{}, Recurring: []Recurring{}}
-	rows, err := q.QueryContext(ctx, `SELECT t.account_key,a.name,a.currency,t.description,t.category,t.posted,t.amount
- FROM categorized t JOIN accounts a ON a.key=t.account_key
+	report := Report{Months: []Month{}, Weeks: []Month{}, Recurring: []Recurring{}, Paychecks: []Recurring{}, Alerts: []Alert{}}
+	rows, err := q.QueryContext(ctx, `SELECT t.account_key,a.name,a.currency,t.description,t.category,t.posted,t.amount,t.source
+ FROM entries t JOIN accounts a ON a.key=t.account_key
  WHERE t.pending=0 AND t.category <> 'Transfer' COLLATE NOCASE ORDER BY t.posted,t.id,t.account_key`)
 	if err != nil {
 		return report, err
 	}
 	defer rows.Close()
-	monthly := map[[2]string]*totals{}
-	type series struct {
-		item  Recurring
-		dates [3]int64
-	}
-	charges := map[[4]string]*series{}
+	monthly, weekly := buckets{}, buckets{}
+	series := map[[4]string][]Recurring{}
 	for rows.Next() {
-		var key, category, raw string
+		var key, category, raw, source string
 		var item Recurring
-		if err := rows.Scan(&key, &item.Account, &item.Currency, &item.Merchant, &category, &item.Last, &raw); err != nil {
+		if err := rows.Scan(&key, &item.Account, &item.Currency, &item.Merchant, &category, &item.Last, &raw, &source); err != nil {
 			return report, err
 		}
 		value, err := decimal.Parse(raw)
 		if err != nil {
 			return report, err
 		}
-		k := [2]string{time.Unix(item.Last, 0).UTC().Format("2006-01"), item.Currency}
-		group := monthly[k]
-		if group == nil {
-			group = &totals{categories: map[string]decimal.Decimal{}}
-			monthly[k] = group
-		}
-		if !value.IsNegative() {
-			group.in = group.in.Add(value)
+		day := time.Unix(item.Last, 0).UTC()
+		monthly.add(day.Format("2006-01"), item.Currency, category, value)
+		weekly.add(WeekStart(day).Format(time.DateOnly), item.Currency, category, value)
+		if source == "Split" || value.IsZero() {
 			continue
 		}
-		cost := value.Neg()
-		group.out = group.out.Add(cost)
-		group.categories[category] = group.categories[category].Add(cost)
-		item.Amount = cost.String()
-		merchant := strings.ToLower(strings.Join(strings.Fields(item.Merchant), " "))
-		if merchant == "" {
+		item.Merchant = Merchant(item.Merchant)
+		if item.Merchant == "" {
 			continue
 		}
-		id := [4]string{key, item.Currency, merchant, item.Amount}
-		seq := charges[id]
-		if seq == nil {
-			seq = &series{}
-			charges[id] = seq
+		direction := "income"
+		if value.IsNegative() {
+			direction = "expense"
+			value = value.Neg()
 		}
-		seq.item = item
-		seq.dates = [3]int64{seq.dates[1], seq.dates[2], item.Last}
+		item.Amount = value.String()
+		k := [4]string{key, item.Currency, item.Merchant, direction}
+		series[k] = append(series[k], item)
 	}
 	if err := rows.Err(); err != nil {
 		return report, err
 	}
-	for k, g := range monthly {
+	report.Months = monthly.list()
+	report.Weeks = weekly.list()
+	for k, events := range series {
+		report.detect(events, k[3] == "income")
+	}
+	sort.Slice(report.Recurring, func(i, j int) bool { return report.Recurring[i].Last > report.Recurring[j].Last })
+	sort.Slice(report.Alerts, func(i, j int) bool { return report.Alerts[i].Last > report.Alerts[j].Last })
+	return report, nil
+}
+
+func WeekStart(day time.Time) time.Time {
+	day = day.UTC().Truncate(24 * time.Hour)
+	return day.AddDate(0, 0, -(int(day.Weekday())+6)%7)
+}
+
+type buckets map[[2]string]*totals
+
+func (b buckets) add(period, currency, category string, value decimal.Decimal) {
+	key := [2]string{period, currency}
+	g := b[key]
+	if g == nil {
+		g = &totals{categories: map[string]decimal.Decimal{}}
+		b[key] = g
+	}
+	if value.IsNegative() {
+		cost := value.Neg()
+		g.out = g.out.Add(cost)
+		g.categories[category] = g.categories[category].Add(cost)
+	} else {
+		g.in = g.in.Add(value)
+	}
+}
+func (b buckets) list() []Month {
+	result := []Month{}
+	for k, g := range b {
 		m := Month{Month: k[0], Currency: k[1], Income: g.in.String(), Spending: g.out.String(), Savings: g.in.Add(g.out.Neg()).String(), Categories: map[string]string{}}
 		for name, sum := range g.categories {
 			m.Categories[name] = sum.String()
 		}
-		report.Months = append(report.Months, m)
+		result = append(result, m)
 	}
-	sort.Slice(report.Months, func(i, j int) bool {
-		a, b := report.Months[i], report.Months[j]
+	sort.Slice(result, func(i, j int) bool {
+		a, b := result[i], result[j]
 		if a.Month == b.Month {
 			return a.Currency < b.Currency
 		}
 		return a.Month > b.Month
 	})
-	for _, s := range charges {
-		if s.dates[0] == 0 {
+	return result
+}
+
+type Alert struct {
+	Recurring
+	Kind     string `json:"kind"`
+	Previous string `json:"previous"`
+}
+
+func (r *Report) detect(events []Recurring, income bool) {
+	for i, e := range events {
+		if i == 0 {
 			continue
 		}
-		s.item.Cadence = cadence(s.dates[0], s.dates[1], s.dates[2])
-		if s.item.Cadence != "" {
-			report.Recurring = append(report.Recurring, s.item)
+		prev := events[i-1]
+		if !income && e.Amount == prev.Amount && e.Last-prev.Last <= 86400 {
+			r.Alerts = append(r.Alerts, Alert{e, "Possible duplicate", prev.Amount})
+		}
+		if i < 2 {
+			continue
+		}
+		e.Cadence = cadence(events[i-2].Last, prev.Last, e.Last)
+		stable := events[i-2].Amount == prev.Amount
+		if !income && stable && e.Cadence != "" && e.Amount != prev.Amount {
+			r.Alerts = append(r.Alerts, Alert{e, "Recurring price change", prev.Amount})
+		} else if !income && i >= 3 {
+			prior := []float64{}
+			for _, past := range events[max(0, i-9):i] {
+				n, _ := strconv.ParseFloat(past.Amount, 64)
+				prior = append(prior, n)
+			}
+			sort.Float64s(prior)
+			median := (prior[(len(prior)-1)/2] + prior[len(prior)/2]) / 2
+			n, _ := strconv.ParseFloat(e.Amount, 64)
+			if n >= 2*median {
+				r.Alerts = append(r.Alerts, Alert{e, "Unusual spending", strconv.FormatFloat(median, 'f', -1, 64)})
+			}
+		}
+		if i != len(events)-1 || e.Cadence == "" || (!stable && e.Amount != prev.Amount) {
+			continue
+		}
+		if income {
+			r.Paychecks = append(r.Paychecks, e)
+		} else {
+			r.Recurring = append(r.Recurring, e)
 		}
 	}
-	sort.Slice(report.Recurring, func(i, j int) bool { return report.Recurring[i].Last > report.Recurring[j].Last })
-	return report, nil
 }
 
 type Change struct {

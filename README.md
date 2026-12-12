@@ -84,19 +84,75 @@ The container runs as the non-root user `ddby` (UID `1001`, GID `1001`) by defau
 
 ## Categories and reports
 
-In **Transactions**, select the category under a description to edit a posted transaction. Check **Apply a merchant rule** to match a phrase across accounts. You can also add, rename or remove rules under **Merchant rules**. Rules start empty. No transaction descriptions go to an AI service.
+In **Transactions**, select the category under a description to edit a posted transaction. Check **Apply a merchant rule** to match a phrase across accounts. You can also add, rename or remove rules under **Merchant rules**. Rules start empty. Rules run locally. Optional model suggestions are described below.
 
 1. A manual category applies to one account and transaction ID. Choose **Use automatic category** to remove it. Pending charges can disappear or change IDs, so you can only set merchant rules for them.
 2. Rules match literal text anywhere in a description, ignoring ASCII case. The longest phrase wins. Equal lengths use alphabetical order under SQLite NOCASE. For example, “Market Cafe” can match Dining while “Market” matches Groceries. A rule change applies immediately to historical and future rows.
-3. Everything else remains **Uncategorized**. The label shows the source. Select it to see the matching phrase.
+3. DDBY also identifies matching transfers between accounts. Everything else remains **Uncategorized**. The label shows the source. Select it to see the matching phrase.
 
 Use **Export CSV** to download all transactions that match the current filters across all pages. The history export on **Insights** includes every recorded snapshot and its totals by currency. Spreadsheet-sensitive text may have a leading apostrophe.
 
 **Insights** groups posted activity by UTC month and currency across all imported accounts, including those excluded from net worth. Income includes all inflows, including refunds. Spending includes all outflows. Savings is the difference. Mark both sides of transfers and card payments as **Transfer** to omit them from cash flow and recurring expenses. Expand a month to inspect spending by category. Missing months are omitted. Partial imports can skew these figures.
 
-Possible recurring expenses require three consecutive debits with the same account, currency, amount and description after ignoring case and extra whitespace. Both gaps must fit the same range in days, either 6–8, 13–15, 26–35, 80–100 or 350–380. This can miss variable bills and can include old subscriptions. Check the last payment date.
+Possible recurring expenses require three consecutive debits with the same account, currency and normalized merchant. At least two adjacent amounts must match. Both gaps must fit the same range in days, either 6–8, 13–15, 26–35, 80–100 or 350–380. This can miss variable bills and can include old subscriptions. Check the last payment date.
 
 Compare any two snapshots to see which accounts changed net worth. The comparison uses each snapshot's settings and treats a missing or excluded account as a zero contribution.
+
+## Review and planning
+
+### Transactions and transfers
+
+DDBY keeps the original bank description. For grouping, it standardizes case and spaces, strips common trailing reference numbers and combines common Amazon marketplace names while keeping Prime separate. Check the original description when a merchant looks wrong.
+
+At startup and during each import, DDBY looks for opposite posted amounts in the same currency on different accounts within 72 hours. At least one description must indicate a transfer or payment. Both sides must have exactly one candidate. A **Paired** label shows the other account. Assign a non-transfer category to either side to unpair it. Manual categories and rules take priority. Explicit Transfer labels still apply independently.
+
+Select a posted transaction's category and choose **Split transaction**. Enter positive amounts for 2–12 distinct categories. They must total the original amount exactly. Each part inherits the original sign and appears separately in filters, reports, CSV and MCP. The transaction count on the overview counts the original once. Select any part to replace or undo the entire split. A changed amount from the provider clears its obsolete split. Splits take priority over matching and are omitted from pattern detection.
+
+### Review
+
+- **Inbox** lists posted, uncategorized transactions. If all manual choices for the same normalized merchant agree, DDBY suggests that category locally. Review the description before approving a choice or creating a rule. A rule matches the original text across accounts.
+- **Alerts** highlights possible duplicates within 24 hours, changes from two equal recurring prices and charges of at least twice the median of the previous 3–9 payments at a merchant on the same account. These are leads to check. DDBY never deletes or reverses a flagged payment.
+- **Briefings** compares the last completed UTC week or month with the preceding period where available. Weeks start on Monday. A missing or incomplete import can change the interpretation.
+- **Ask DDBY** looks up cash flow and category totals locally for “this month”, “last month”, “last week”, a named month like “November 2026” or a month like “2026-11”. Optional model interpretation supports broader questions about recent cash flow.
+
+### Planning
+
+**Calendar** starts from included checking, savings and cash balances. It projects the next 90 UTC days from recent repeating income and expenses across all accounts in the selected currency. It uses the latest amount, stops projecting a series after a missed date and leaves out one-time activity. Adjust starting cash to explore a different balance. Select a marked day to see its events. A credit card purchase can occur before cash actually leaves your bank.
+
+**Budgets & goals** stores recurring monthly limits by category and currency, plus savings targets and manually updated progress. Edit and save under the same name to update a target. Changing the name creates a separate target.
+
+**What if?** starts with the most recent prior month of activity. Adjust income, spending, a purchase, invested assets or a personal independence target. Runway divides cash after the purchase by monthly expenses. Time to target divides the investment gap by projected monthly savings and rounds up. These illustrative calculations ignore returns, inflation and taxes. They do not change your ledger or persist after leaving the page.
+
+### Optional AI
+
+The server uses a chat endpoint independently of MCP. Configure the following environment variables and restart DDBY. Leave them unset for local calculations only.
+
+| Variable | Purpose |
+| --- | --- |
+| `DDBY_CHAT_URL` | Full endpoint such as `http://127.0.0.1:11434/api/chat` for Ollama or an HTTPS endpoint ending in `/v1/chat/completions` |
+| `DDBY_MODEL` | Model name available at that endpoint |
+| `DDBY_API_KEY` | Optional bearer credential, kept on the server |
+
+The model server must be running and reachable from DDBY. Inside Docker, loopback points to the DDBY container. Use the model service's private network address instead. Use trusted providers and protect the dashboard. Anyone with dashboard access can request model calls, which may incur charges.
+
+**Suggest** sends the normalized merchant text, which can still contain sensitive bank text, and a fixed list of categories. The model cannot write to the ledger. **Include an AI interpretation** sends the question, the weekly summary and up to 12 monthly reports including category names and totals. It excludes raw transactions, account credentials and balances. Check generated text against the recorded figures. The local lookup works with AI disabled.
+
+### Optional notifications
+
+Set `DDBY_BRIEFING=weekly` or `monthly` and one or more destinations below. DDBY attempts delivery at startup and checks hourly. It sends aggregate income, spending, net cash flow, the spending comparison when available and an alert count for the last completed period. Use private destinations. No outgoing messages are enabled by default.
+
+| Destination | Configuration |
+| --- | --- |
+| Generic webhook | `DDBY_WEBHOOK_URL` receives a JSON object with a `message` string |
+| Discord | `DDBY_DISCORD_URL` is the private webhook URL. Mentions are disabled. |
+| ntfy | `DDBY_NTFY_URL` includes the topic. Set `DDBY_NTFY_TOKEN` for bearer authentication. |
+| Email | Set `DDBY_SMTP_ADDR` to a host and port such as `smtp.example.org:587`, plus `DDBY_EMAIL_FROM` and `DDBY_EMAIL_TO`. STARTTLS is required. For authentication set `DDBY_SMTP_USER` and `DDBY_SMTP_PASSWORD`. |
+
+Successful deliveries are recorded by channel and period in SQLite. Failed channels retry hourly. A crash between sending and recording a delivery can cause a duplicate. Changing the destination of an already delivered channel takes effect next period.
+
+### Dashboard and mobile installation
+
+In **Overview**, choose **Customize dashboard** to move, hide or show sections. Preferences stay in this browser. On a phone, open the menu for Review, Planning and Sync activity. Install the app from the browser's install menu or Add to Home Screen over HTTPS or localhost. The offline screen lets you retry when the server becomes reachable. The service worker does not cache ledger responses.
 
 ## Scheduling and backups
 

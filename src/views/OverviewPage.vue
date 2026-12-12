@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ArrowDownToLine, ArrowLeft, CalendarDays, ChevronDown, CreditCard, Landmark, RefreshCw, TriangleAlert, WalletCards } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
 import { date, money } from '../format.js'
@@ -11,6 +11,24 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 
+const names = { totals:'Balances', chart:'Net worth chart', accounts:'Account list', history:'Import history' }
+const editing=ref(false)
+const layout=ref(Object.keys(names))
+const hidden=ref([])
+try{
+ const stored=JSON.parse(localStorage.getItem('ddby-layout'))
+ if(stored && Array.isArray(stored.order) && Array.isArray(stored.hidden)){
+ layout.value=[...new Set([...stored.order.filter(k=>Object.hasOwn(names,k)),...Object.keys(names)])]
+ hidden.value=stored.hidden
+ }
+}catch{}
+watch([layout,hidden],()=>{
+ try{localStorage.setItem('ddby-layout',JSON.stringify({order:layout.value,hidden:hidden.value}))}catch{}
+},{deep:true})
+function move(i,delta){
+ const [widget]=layout.value.splice(i,1)
+ layout.value.splice(i+delta,0,widget)
+}
 const props = defineProps({ overview: { type: Object, required: true }, loading: Boolean, busy: String })
 defineEmits(['sync', 'history'])
 const imports = computed(() => props.overview.imports)
@@ -44,7 +62,18 @@ const stats = computed(() => [
       </Button>
     </div>
 
-    <!-- Headline numbers -->
+    <div class="flex justify-end"><Button size="sm" variant="outline" @click="editing=!editing">{{editing?'Done editing':'Customize dashboard'}}</Button></div>
+    <Card v-if="editing" class="gap-3 p-4">
+      <p class="text-sm">Arrange or hide sections on this device.</p>
+      <div v-for="(widget,i) in layout" :key="widget" class="flex flex-wrap items-center gap-2">
+        <strong class="mr-auto text-sm">{{names[widget]}}</strong>
+        <Button variant="outline" size="sm" :aria-label="'Move '+names[widget]+' up'" :disabled="i===0" @click="move(i,-1)">↑</Button>
+        <Button variant="outline" size="sm" :aria-label="'Move '+names[widget]+' down'" :disabled="i===layout.length-1" @click="move(i,1)">↓</Button>
+        <Button variant="ghost" size="sm" @click="hidden=hidden.includes(widget)?hidden.filter(w=>w!==widget):[...hidden,widget]">{{hidden.includes(widget)?'Show':'Hide'}}</Button>
+      </div>
+    </Card>
+    <template v-for="widget in layout.filter(w=>!hidden.includes(w))" :key="widget">
+    <template v-if="widget==='totals'">
     <div class="grid grid-cols-2 gap-3.5 lg:grid-cols-[1.5fr_1fr_1fr]">
       <Card class="relative col-span-2 gap-0 overflow-hidden border-[#201d2b] bg-lime py-0 text-[#201d2b] shadow-[4px_4px_0_#201d2b] lg:col-span-1 dark:shadow-[4px_4px_0_var(--primary-shadow)]">
         <CardContent class="relative z-[1] flex min-h-44 flex-col p-5">
@@ -94,10 +123,11 @@ const stats = computed(() => [
       Only included accounts count. Other assets and debts aren’t included<span v-if="netWorth.excluded"> · {{ netWorth.excluded }} excluded</span><span v-if="netWorth.groups.length > 1"> · currencies shown separately</span>.
     </p>
 
-    <NetWorthChart :revision="overview" />
+    </template>
+    <NetWorthChart v-if="widget==='chart'" :revision="overview" />
 
     <!-- Accounts -->
-    <section class="space-y-4 pt-4">
+    <section v-if="widget==='accounts'" class="space-y-4 pt-4">
       <div class="flex items-end justify-between gap-4">
         <h2 class="flex items-center gap-2 text-[22px] font-bold tracking-[-0.04em]">Your accounts <Badge variant="violet">{{ visibleAccounts.length }}</Badge></h2>
         <Button as-child variant="outline" size="sm"><RouterLink to="/accounts">Manage accounts</RouterLink></Button>
@@ -133,7 +163,7 @@ const stats = computed(() => [
     </section>
 
     <!-- History import -->
-    <Card class="gap-0 border-violet/60 bg-violet-soft py-0 text-violet-ink">
+    <Card v-if="widget==='history'" class="gap-0 border-violet/60 bg-violet-soft py-0 text-violet-ink">
       <CardContent class="flex flex-col gap-4 p-5 md:flex-row md:items-start">
         <div class="grid size-11 flex-none place-items-center rounded-lg border-2 border-edge bg-card text-violet-ink"><CalendarDays class="size-5" /></div>
         <div class="min-w-0 flex-1">
@@ -160,5 +190,6 @@ const stats = computed(() => [
         </Button>
       </CardContent>
     </Card>
+    </template>
   </div>
 </template>

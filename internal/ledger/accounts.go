@@ -141,6 +141,8 @@ type ImportRecord struct {
 
 // TransactionRow represents one joined transaction row returned by GET /api/transactions.
 type TransactionRow struct {
+	Original     string  `json:"original"`
+	Merchant     string  `json:"merchant"`
 	Category     string  `json:"category"`
 	Source       string  `json:"source"`
 	Matched      *string `json:"matched"`
@@ -745,7 +747,7 @@ func ListTransactions(ctx context.Context, q DBTX, filter TransactionFilter) ([]
 	}
 
 	var count int
-	if err := q.QueryRowContext(ctx, fmt.Sprintf("SELECT COUNT(*) FROM categorized t %s", clause), params...).Scan(&count); err != nil {
+	if err := q.QueryRowContext(ctx, fmt.Sprintf("SELECT COUNT(*) FROM entries t %s", clause), params...).Scan(&count); err != nil {
 		return nil, 0, 0, err
 	}
 
@@ -764,11 +766,11 @@ func ListTransactions(ctx context.Context, q DBTX, filter TransactionFilter) ([]
 	queryParams := append(params, limit, offset)
 	rows, err := q.QueryContext(ctx, fmt.Sprintf(`
 		SELECT t.account_key, t.id, t.posted, t.transacted_at, t.amount, t.description, t.pending,
-		       a.name AS account_name, a.institution, a.currency,t.category,t.source,t.matched
-		FROM categorized t
+		       a.name AS account_name, a.institution, a.currency,t.category,t.source,t.matched,t.original
+		FROM entries t
 		JOIN accounts a ON a.key = t.account_key
 		%s
-		ORDER BY t.pending DESC, t.posted DESC, t.id DESC,t.account_key
+		ORDER BY t.pending DESC, t.posted DESC, t.id DESC,t.account_key,t.category
 		LIMIT ? OFFSET ?
 	`, clause), queryParams...)
 	if err != nil {
@@ -784,10 +786,11 @@ func ListTransactions(ctx context.Context, q DBTX, filter TransactionFilter) ([]
 		)
 		if err := rows.Scan(
 			&row.AccountKey, &row.ID, &row.Posted, &transactedAt, &row.Amount, &row.Description, &row.Pending,
-			&row.AccountName, &row.Institution, &row.Currency, &row.Category, &row.Source, &row.Matched,
+			&row.AccountName, &row.Institution, &row.Currency, &row.Category, &row.Source, &row.Matched, &row.Original,
 		); err != nil {
 			return nil, 0, 0, err
 		}
+		row.Merchant = Merchant(row.Description)
 		if transactedAt.Valid {
 			v := transactedAt.Int64
 			row.TransactedAt = &v

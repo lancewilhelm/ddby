@@ -486,6 +486,9 @@ func SaveImport(ctx context.Context, sqlDB *sql.DB, data *AccountSet, start, end
 		}
 	}
 
+	if err := ledger.MatchTransfers(ctx, tx); err != nil {
+		return err
+	}
 	reason := "history_import"
 	if kind == "sync" {
 		reason = "sync"

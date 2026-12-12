@@ -11,3 +11,7 @@ import 'vue-sonner/style.css'
 import './style.css'
 
 createApp(App).use(router).mount('#app')
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => console.warn('DDBY offline fallback unavailable.'))
+}
