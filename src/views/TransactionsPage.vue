@@ -130,7 +130,7 @@ async function loadRules() {
 }
 async function save(edit) {
   try {
-    const res = await fetch('/api/category', {
+    const res = await fetch(edit.parts ? '/api/split' : '/api/category', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(edit),
@@ -156,7 +156,7 @@ onMounted(loadRules)
       <h1 class="mt-1.5 flex items-center gap-2 text-[28px] font-bold tracking-[-0.04em]">
         Transactions <Badge variant="violet">{{ overview.transactionCount.toLocaleString() }}</Badge>
       </h1>
-      <p class="mt-1 text-sm text-muted-foreground">Every little move, all in one place.</p>
+      <p class="mt-1 text-sm text-muted-foreground">Each split appears as a separate row. The total above counts original transactions.</p>
     </div>
 
     <datalist id="filter-categories">
@@ -275,7 +275,7 @@ onMounted(loadRules)
         <TableBody>
           <TableRow
             v-for="item in transactions"
-            :key="`${item.account_key}-${item.id}`"
+            :key="`${item.account_key}-${item.id}-${item.category}`"
             :class="{ 'text-muted-foreground': item.pending }"
           >
             <TableCell class="pl-5">
@@ -294,6 +294,7 @@ onMounted(loadRules)
                     <Badge v-if="item.pending" variant="warning" class="px-1.5 py-0 text-[10px]">Pending</Badge>
                     {{ incoming(item) ? 'Money in' : 'Money out' }}
                   </small>
+                  <small v-if="item.merchant !== item.description.toUpperCase()" class="text-xs">{{ item.merchant }}</small>
                   <CategoryEditor :item="item" @save="save" />
                 </span>
               </div>

@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/lancewilhelm/ddby/internal/integrations"
 	"github.com/lancewilhelm/ddby/internal/ledger"
 	"github.com/lancewilhelm/ddby/internal/simplefin"
 )
@@ -22,6 +23,7 @@ const maxJSONBodyBytes = 4096
 
 // Options configures the DDBY HTTP handler.
 type Options struct {
+	AI             integrations.AI
 	Interval       time.Duration
 	MCP            http.HandlerFunc
 	DB             *sql.DB
@@ -34,6 +36,7 @@ type Options struct {
 
 // Server serves the DDBY API and embedded Vue SPA.
 type Server struct {
+	ai             integrations.AI
 	interval       time.Duration
 	db             *sql.DB
 	webFS          fs.FS
@@ -66,7 +69,7 @@ func New(opts Options) *Server {
 		}
 	}
 
-	s := &Server{interval: opts.Interval,
+	s := &Server{ai: opts.AI, interval: opts.Interval,
 		db:             opts.DB,
 		webFS:          opts.WebFS,
 		accessURL:      accessFn,
@@ -77,6 +80,7 @@ func New(opts Options) *Server {
 
 	mux := http.NewServeMux()
 	s.reports(mux)
+	s.planning(mux)
 	if opts.MCP != nil {
 		mux.HandleFunc("/mcp", s.wrapAPI(opts.MCP))
 	} else {

@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
-import { ChartColumn, History, CircleAlert, Landmark, TriangleAlert, LayoutDashboard, Monitor, Moon, Sun, WalletCards, X } from '@lucide/vue'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { CalendarDays, Inbox, Menu, ChartColumn, History, CircleAlert, Landmark, TriangleAlert, LayoutDashboard, Monitor, Moon, Sun, WalletCards, X } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -38,11 +39,14 @@ watch(theme, value => { try { localStorage.setItem('ddby-theme', value) } catch 
 const currentTheme = computed(() => THEMES.find(option => option.value === theme.value))
 const nextTheme = computed(() => THEMES[(THEMES.indexOf(currentTheme.value) + 1) % THEMES.length])
 
+const menu = ref(false)
 const navItems = [
   { to: '/', name: 'overview', label: 'Overview', icon: LayoutDashboard },
   { to: '/accounts', name: 'accounts', label: 'Accounts', icon: Landmark },
   { to: '/transactions', name: 'transactions', label: 'Transactions', icon: WalletCards },
   { to: '/insights', name: 'insights', label: 'Insights', icon: ChartColumn },
+  { to: '/review', name: 'review', label: 'Review', icon: Inbox },
+  { to: '/planning', name: 'planning', label: 'Planning', icon: CalendarDays },
   { to: '/activity', name: 'activity', label: 'Sync activity', icon: History },
 ]
 const pageLabel = computed(() => navItems.find(item => item.name === route.name)?.label ?? 'Overview')
@@ -102,7 +106,7 @@ const navClass = active => [
   <TooltipProvider :delay-duration="200">
     <div class="min-h-screen md:flex">
       <!-- Desktop sidebar -->
-      <aside class="fixed inset-y-0 left-0 z-10 hidden w-60 flex-col border-r-2 border-edge bg-card px-5 pt-8 pb-5 md:flex">
+      <aside class="fixed inset-y-0 left-0 z-10 hidden w-60 flex-col overflow-y-auto border-r-2 border-edge bg-card px-5 pt-8 pb-5 md:flex">
         <RouterLink to="/" class="flex items-center gap-2.5 font-heading text-[29px] font-bold tracking-[-0.07em]" aria-label="DDBY home">
           <span class="grid size-10 -rotate-[7deg] place-items-center rounded-lg border-2 border-[#201d2b] bg-lime pr-1 text-xl tracking-[-0.2em] text-[#201d2b]" aria-hidden="true">$$</span>
           <span>DDBY<span class="text-violet">.</span></span>
@@ -142,7 +146,7 @@ const navClass = active => [
             DDBY <span class="mx-2.5 opacity-40">/</span> <span class="text-foreground">{{ pageLabel }}</span>
           </div>
           <nav class="flex items-center gap-0.5 md:hidden" aria-label="Main navigation">
-            <Tooltip v-for="item in navItems" :key="item.name">
+            <Tooltip v-for="item in navItems.slice(0, 4)" :key="item.name">
               <TooltipTrigger as-child>
                 <RouterLink :to="item.to" :aria-label="item.label" :class="[navClass(route.name === item.name), 'h-10 w-8 min-[370px]:w-10 justify-center']">
                   <component :is="item.icon" class="size-[18px]" />
@@ -150,6 +154,16 @@ const navClass = active => [
               </TooltipTrigger>
               <TooltipContent>{{ item.label }}</TooltipContent>
             </Tooltip>
+            <Popover v-model:open="menu">
+              <PopoverTrigger as-child>
+                <Button aria-label="More pages" :variant="navItems.slice(4).some(item => item.name === route.name) ? 'default' : 'ghost'" size="icon-sm"><Menu /></Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" class="grid w-52 gap-2">
+                <RouterLink v-for="item in navItems.slice(4)" :key="item.name" :to="item.to" :class="[navClass(route.name === item.name), 'h-10 px-2']" @click="menu = false">
+                  <component :is="item.icon" class="size-4" /> {{ item.label }}
+                </RouterLink>
+              </PopoverContent>
+            </Popover>
             <Tooltip>
               <TooltipTrigger as-child>
                 <Button variant="ghost" size="icon-sm" :aria-label="`Appearance: ${currentTheme.label}. Switch to ${nextTheme.label}`" @click="theme = nextTheme.value">

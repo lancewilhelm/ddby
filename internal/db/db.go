@@ -67,6 +67,42 @@ CREATE VIEW IF NOT EXISTS categorized AS
    SELECT pattern FROM category_rules WHERE instr(lower(t.description),lower(pattern))>0
    ORDER BY length(pattern) DESC,pattern LIMIT 1
  );
+CREATE TABLE IF NOT EXISTS transfer_pairs (
+ account_key TEXT, id TEXT, peer TEXT, peer_id TEXT,
+ PRIMARY KEY(account_key,id),
+ FOREIGN KEY(account_key,id) REFERENCES transactions(account_key,id) ON DELETE CASCADE,
+ FOREIGN KEY(peer,peer_id) REFERENCES transactions(account_key,id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS allocations (
+ account_key TEXT, id TEXT, category TEXT COLLATE NOCASE, amount TEXT NOT NULL,
+ PRIMARY KEY(account_key,id,category),
+ FOREIGN KEY(account_key,id) REFERENCES transactions(account_key,id) ON DELETE CASCADE
+);
+CREATE TRIGGER IF NOT EXISTS reset_allocations AFTER UPDATE OF amount ON transactions
+ WHEN (CASE WHEN instr(old.amount,'.') THEN rtrim(rtrim(old.amount,'0'),'.') ELSE old.amount END)
+   <> (CASE WHEN instr(new.amount,'.') THEN rtrim(rtrim(new.amount,'0'),'.') ELSE new.amount END) BEGIN
+ DELETE FROM allocations WHERE account_key=new.account_key AND id=new.id;
+ END;
+CREATE TABLE IF NOT EXISTS targets (
+ kind TEXT, name TEXT COLLATE NOCASE, currency TEXT, target TEXT NOT NULL, saved TEXT NOT NULL,
+ PRIMARY KEY(kind,name,currency)
+);
+CREATE TABLE IF NOT EXISTS deliveries (period TEXT, channel TEXT, PRIMARY KEY(period,channel));
+CREATE VIEW IF NOT EXISTS matched_pairs AS
+ SELECT p.*,a.name AS counterpart FROM transfer_pairs p
+ JOIN accounts a ON a.key=p.peer
+ JOIN categorized x ON x.account_key=p.account_key AND x.id=p.id
+ JOIN categorized y ON y.account_key=p.peer AND y.id=p.peer_id
+ WHERE (x.source='Unmatched' OR lower(x.category)='transfer')
+ AND (y.source='Unmatched' OR lower(y.category)='transfer')
+ AND NOT EXISTS(SELECT 1 FROM allocations s WHERE (s.account_key=p.account_key AND s.id=p.id) OR (s.account_key=p.peer AND s.id=p.peer_id));
+CREATE VIEW IF NOT EXISTS entries AS
+ SELECT t.account_key,t.id,t.posted,t.transacted_at,coalesce(s.amount,t.amount) amount,t.amount original,
+ t.description,t.pending,
+ coalesce(s.category,CASE WHEN p.peer IS NOT NULL THEN 'Transfer' ELSE t.category END) category,
+ CASE WHEN s.category IS NOT NULL THEN 'Split' WHEN p.peer IS NOT NULL AND t.source='Unmatched' THEN 'Paired' ELSE t.source END source,
+ CASE WHEN s.category IS NULL THEN CASE WHEN t.source='Unmatched' THEN p.counterpart ELSE t.matched END END matched
+ FROM categorized t LEFT JOIN allocations s USING(account_key,id) LEFT JOIN matched_pairs p USING(account_key,id);
 CREATE INDEX IF NOT EXISTS transactions_posted ON transactions(posted DESC);
 CREATE TABLE IF NOT EXISTS net_worth_snapshots (
 	id INTEGER PRIMARY KEY,

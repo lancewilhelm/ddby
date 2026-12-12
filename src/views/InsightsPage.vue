@@ -120,7 +120,7 @@ watch([from, to], async ([a, b], _, cleanup) => {
       <Card class="min-w-0 gap-3 p-5">
         <h2>Possible subscriptions & recurring expenses</h2>
         <p class="text-muted-foreground">
-          The last three charges had the same description, account and amount at regular intervals. Check the last date for
+          Three charges at regular intervals share a merchant and account, with at least two consecutive equal amounts. Check the last date for
           payments that may have stopped.
         </p>
         <p v-if="!report.recurring.length">No repeating charges found yet.</p>

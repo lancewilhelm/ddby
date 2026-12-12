@@ -21,6 +21,7 @@ import (
 	"github.com/lancewilhelm/ddby/internal/config"
 	"github.com/lancewilhelm/ddby/internal/db"
 	"github.com/lancewilhelm/ddby/internal/httpapi"
+	"github.com/lancewilhelm/ddby/internal/integrations"
 	"github.com/lancewilhelm/ddby/internal/ledger"
 	"github.com/lancewilhelm/ddby/internal/simplefin"
 	"golang.org/x/term"
@@ -133,6 +134,17 @@ func runServer(cfg config.Config) error {
 		return fmt.Errorf("initialize net worth history: %w", err)
 	}
 
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err = ledger.MatchTransfers(ctx, tx); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if err = tx.Commit(); err != nil {
+		return err
+	}
 	webFS, err := fs.Sub(ddby.WebFS, "dist")
 	if err != nil {
 		return fmt.Errorf("open embedded web assets: %w", err)
@@ -156,7 +168,7 @@ func runServer(cfg config.Config) error {
 		return err
 	}
 	handler := httpapi.New(httpapi.Options{
-		MCP: remote, Interval: interval,
+		AI: integrations.AIConfig(), MCP: remote, Interval: interval,
 		DB:    sqlDB,
 		WebFS: webFS,
 		AccessURL: func() (string, error) {
@@ -167,6 +179,13 @@ func runServer(cfg config.Config) error {
 		Logger:         logger,
 	})
 
+	if frequency := os.Getenv("DDBY_BRIEFING"); frequency != "" {
+		channels := integrations.Channels()
+		if (frequency != "weekly" && frequency != "monthly") || len(channels) == 0 {
+			return errors.New("configure weekly or monthly DDBY_BRIEFING and a destination")
+		}
+		go integrations.Notify(ctx, sqlDB, channels, frequency == "monthly")
+	}
 	if interval > 0 {
 		go handler.Schedule(ctx, interval)
 	}

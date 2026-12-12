@@ -1,0 +1,128 @@
+package httpapi
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/lancewilhelm/ddby/internal/ledger"
+)
+
+func (s *Server) planning(mux *http.ServeMux) {
+	mux.HandleFunc("PUT /api/split", s.wrapAPI(func(w http.ResponseWriter, r *http.Request) {
+		var input ledger.Split
+		if !decodeJSONBody(w, r, &input) {
+			return
+		}
+		if input.Parts == nil {
+			writeJSON(w, 400, map[string]string{"error": "Provide split parts or an empty list."})
+			return
+		}
+		if err := ledger.SaveSplit(r.Context(), s.db, input); err != nil {
+			s.writeDomainError(w, err)
+			return
+		}
+		writeJSON(w, 200, true)
+	}))
+	for _, method := range []string{"PUT", "DELETE"} {
+		mux.HandleFunc(method+" /api/targets", s.wrapAPI(func(w http.ResponseWriter, r *http.Request) {
+			var input ledger.Target
+			if !decodeJSONBody(w, r, &input) {
+				return
+			}
+			if err := ledger.SaveTarget(r.Context(), s.db, input, r.Method == "DELETE"); err != nil {
+				s.writeDomainError(w, err)
+				return
+			}
+			writeJSON(w, 200, true)
+		}))
+	}
+	mux.HandleFunc("GET /api/targets", s.wrapAPI(func(w http.ResponseWriter, r *http.Request) {
+		out, err := ledger.Targets(r.Context(), s.db)
+		if err != nil {
+			s.writeDomainError(w, err)
+			return
+		}
+		writeJSON(w, 200, out)
+	}))
+	mux.HandleFunc("GET /api/review", s.wrapAPI(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		items, err := ledger.Inbox(ctx, s.db)
+		if err != nil {
+			s.writeDomainError(w, err)
+			return
+		}
+		report, err := ledger.Insights(ctx, s.db)
+		if err != nil {
+			s.writeDomainError(w, err)
+			return
+		}
+		now := time.Now()
+		writeJSON(w, 200, map[string]any{"items": items, "weekly": report.Brief(now, false), "monthly": report.Brief(now, true), "alerts": report.Alerts, "ai": s.ai.Enabled()})
+	}))
+	mux.HandleFunc("POST /api/assistant", s.wrapAPI(s.assistant))
+}
+
+func (s *Server) assistant(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Merchant, Question string
+		Interpret          bool
+	}
+	if !decodeJSONBody(w, r, &input) {
+		return
+	}
+	input.Question = strings.TrimSpace(input.Question)
+	input.Merchant = strings.TrimSpace(input.Merchant)
+	var data any
+	var task, source string
+	categories := []string{"Dining", "Groceries", "Shopping", "Transport", "Subscriptions", "Housing", "Utilities", "Income", "Health", "Travel", "Entertainment", "Other"}
+	switch {
+	case input.Question != "" && input.Merchant == "" && len(input.Question) <= 1000:
+		report, err := ledger.Insights(r.Context(), s.db)
+		if err != nil {
+			s.writeDomainError(w, err)
+			return
+		}
+		source = report.Answer(input.Question, time.Now())
+		if !input.Interpret {
+			if source == "" {
+				source = "No matching period. Ask about this month, last month, last week or a recorded month such as 2026-11."
+			}
+			writeJSON(w, 200, map[string]string{"answer": source})
+			return
+		}
+		if source == "" {
+			source = "See Insights for the monthly ledger totals."
+		}
+		data = map[string]any{"todayUTC": time.Now().UTC().Format(time.DateOnly), "question": input.Question, "months": report.Months[:min(12, len(report.Months))], "weekly": report.Brief(time.Now(), false)}
+		task = "Answer the question briefly using only the supplied cash flow and category totals. Periods may be missing or incomplete. Separate currencies. State when data is unavailable. Do not give financial advice."
+	case input.Merchant != "" && len(input.Merchant) <= 500 && input.Question == "":
+		data = map[string]string{"merchant": input.Merchant}
+		task = "Classify the merchant. A restaurant is Dining. Choose one category: " + strings.Join(categories, ", ") + "."
+	default:
+		writeJSON(w, 400, map[string]string{"error": "Enter one merchant or a question up to 1000 bytes."})
+		return
+	}
+	if !s.ai.Enabled() {
+		writeJSON(w, 503, map[string]string{"error": "No model configured."})
+		return
+	}
+	if input.Merchant == "" {
+		categories = nil
+	}
+	answer, err := s.ai.Complete(r.Context(), task, data, categories)
+	if input.Merchant != "" {
+		answer = strings.Trim(answer, ` ."`)
+		for _, name := range categories {
+			if strings.EqualFold(answer, name) {
+				answer = name
+			}
+		}
+	}
+	if err != nil || input.Merchant != "" && !slices.Contains(categories, answer) {
+		writeJSON(w, 502, map[string]string{"error": "No usable answer. Check the model settings and try again."})
+		return
+	}
+	writeJSON(w, 200, map[string]string{"answer": answer, "source": source})
+}
