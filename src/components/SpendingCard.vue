@@ -19,7 +19,15 @@ import { money } from '../format.js'
 import { monthName, series } from '../spending.js'
 import SpendingComparison from './SpendingComparison.vue'
 
-const props = defineProps({ categories: Boolean, months: Array, imports: Array, error: String })
+const props = defineProps({
+  categories: Boolean,
+  months: Array,
+  imports: Array,
+  error: String,
+  canImport: Boolean,
+  busy: String,
+})
+defineEmits(['history'])
 const title = computed(() => (props.categories ? 'Spend by category' : 'Spending'))
 const currency = ref('')
 const month = ref('')
@@ -164,6 +172,15 @@ const coverage = computed(() => row.value && series(row.value, props.imports))
         <span v-if="coverage.partial">Partial month · days {{ coverage.first }}–{{ coverage.last }}.</span>
       </p>
     </template>
-    <SpendingComparison v-else :row="row" :rows="rows" :imports="imports" @select="month = $event" />
+    <SpendingComparison
+      v-else
+      :can-import="canImport"
+      :busy="busy"
+      @history="$emit('history')"
+      :row="row"
+      :rows="rows"
+      :imports="imports"
+      @select="month = $event"
+    />
   </Card>
 </template>
