@@ -1,4 +1,6 @@
 <script setup>
+import TastytradePanel from '../components/TastytradePanel.vue'
+import BrokerBalance from '../components/BrokerBalance.vue'
 import { computed, ref } from 'vue'
 import { ArrowRight, CircleAlert, Landmark, Pencil, Plus } from '@lucide/vue'
 import Decimal from 'decimal.js'
@@ -18,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 
-const props = defineProps({ overview: { type: Object, required: true }, saveAccount: { type: Function, required: true }, saveManualAccount: { type: Function, required: true }, deleteManualAccount: { type: Function, required: true } })
+const props = defineProps({ refresh: Function, overview: { type: Object, required: true }, saveAccount: { type: Function, required: true }, saveManualAccount: { type: Function, required: true }, deleteManualAccount: { type: Function, required: true } })
 const editing = ref(null)
 const adding = ref(false)
 const form = ref(null)
@@ -76,7 +78,7 @@ async function deleteManual() {
 }
 async function save() {
   error.value = ''
-  if (form.value.included && form.value.accountType !== 'unclassified' && !form.value.signMode) { error.value = liability.value ? 'Choose how SimpleFIN reports money owed.' : 'Choose how to use the reported balance.'; return }
+  if (form.value.included && form.value.accountType !== 'unclassified' && !form.value.signMode) { error.value = liability.value ? 'Choose how the provider reports money owed.' : 'Choose how to use the reported balance.'; return }
   const balanceOverride = form.value.useManual ? form.value.manualBalance.trim() : null
   if (form.value.useManual && !amountPattern.test(balanceOverride)) { error.value = 'Enter a valid amount, such as 1234.56 or -123.45.'; return }
   saving.value = true
@@ -99,6 +101,7 @@ async function save() {
       <Button :disabled="saving" @click="add"><Plus /> Add manual account</Button>
     </div>
 
+    <TastytradePanel :overview="overview" :refresh="refresh" />
     <Card v-if="!overview.accounts.length" class="flex-row items-center gap-3.5 border-dashed border-border p-5 shadow-none">
       <div class="grid size-11 flex-none place-items-center rounded-lg bg-violet-soft text-violet-ink"><Landmark class="size-5" /></div>
       <div>
@@ -123,7 +126,8 @@ async function save() {
         <div class="ml-14 grid gap-1 sm:ml-0 sm:text-right">
           <strong class="text-sm">{{ money(account.balance_override ?? account.balance, account.currency) }}</strong>
           <span v-if="account.source === 'manual'" class="text-xs text-muted-foreground">Updated {{ date(account.balance_date) }}</span>
-          <span v-else-if="account.balance_override !== null" class="text-xs text-muted-foreground">SimpleFIN: {{ money(account.balance, account.currency) }}</span>
+          <BrokerBalance v-else-if="account.source === 'tastytrade'" :account="account" />
+            <span v-else-if="account.balance_override !== null" class="text-xs text-muted-foreground">SimpleFIN: {{ money(account.balance, account.currency) }}</span>
           <span v-else class="text-xs text-muted-foreground">SimpleFIN · {{ date(account.balance_date) }}</span>
         </div>
         <Button variant="outline" size="sm" class="ml-auto sm:ml-2" :disabled="saving" @click="edit(account)"><Pencil /> Edit<span class="sr-only"> {{ account.name }}</span></Button>
@@ -166,7 +170,7 @@ async function save() {
             </div>
 
             <div v-if="form.accountType !== 'unclassified'" class="grid gap-2.5" role="group" aria-labelledby="sign-mode-label">
-              <Label id="sign-mode-label">{{ liability ? 'When you owe money, SimpleFIN reports the balance as:' : 'How should DDBY use the SimpleFIN balance?' }}</Label>
+              <Label id="sign-mode-label">{{ liability ? 'When you owe money, the provider reports the balance as:' : 'How should DDBY use the reported balance?' }}</Label>
               <RadioGroup v-model="form.signMode" :disabled="saving" class="grid-cols-2">
                 <ChoiceCard value="as_reported">{{ liability ? 'Negative' : 'As reported' }}</ChoiceCard>
                 <ChoiceCard value="inverted">{{ liability ? 'Positive' : 'Reverse the sign' }}</ChoiceCard>
@@ -177,7 +181,7 @@ async function save() {
             <div class="grid gap-2.5" role="group" aria-labelledby="balance-source-label">
               <Label id="balance-source-label">Balance to use</Label>
               <RadioGroup v-model="balanceSource" :disabled="saving" class="grid-cols-2">
-                <ChoiceCard value="simplefin">SimpleFIN balance</ChoiceCard>
+                <ChoiceCard value="simplefin">{{ selected.source === 'tastytrade' ? 'Net Liq' : 'SimpleFIN balance' }}</ChoiceCard>
                 <ChoiceCard value="manual">Manual balance</ChoiceCard>
               </RadioGroup>
               <div v-if="form.useManual" class="mt-1 grid gap-2">

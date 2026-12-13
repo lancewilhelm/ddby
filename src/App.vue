@@ -207,7 +207,7 @@ const navClass = active => [
             <TriangleAlert />
             <AlertTitle>Some connections didn't sync</AlertTitle>
             <AlertDescription>
-              <p>The accounts that worked were updated. Accounts on these connections keep their last known balance and will catch up on the next sync once they're fixed in SimpleFIN Bridge.</p>
+              <p>DDBY keeps the last known values when a connection fails. Check the affected accounts before relying on the total.</p>
               <ul class="mt-1 list-disc pl-5">
                 <li v-for="warning in warnings" :key="warning">{{ warning }}</li>
               </ul>
@@ -217,7 +217,7 @@ const navClass = active => [
 
           <RouterView v-slot="{ Component }">
             <component :is="Component" v-if="route.name === 'overview'" :overview="overview" :loading="loading" :busy="busy" :connect="connectSimpleFin" @sync="run('sync')" @history="run('history')" />
-            <component :is="Component" v-else-if="route.name === 'accounts'" :overview="overview" :save-account="saveAccount" :save-manual-account="saveManualAccount" :delete-manual-account="deleteManualAccount" />
+            <component :is="Component" v-else-if="route.name === 'accounts'" :overview="overview" :refresh="loadOverview" :save-account="saveAccount" :save-manual-account="saveManualAccount" :delete-manual-account="deleteManualAccount" />
             <component :is="Component" v-else :overview="overview" @error="error = $event" />
           </RouterView>
 

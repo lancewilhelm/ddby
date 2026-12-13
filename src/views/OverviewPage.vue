@@ -1,4 +1,5 @@
 <script setup>
+import BrokerBalance from '../components/BrokerBalance.vue'
 import { computed, ref, watch } from 'vue'
 import { ArrowDownToLine, ArrowLeft, CalendarDays, ChevronDown, CreditCard, Landmark, RefreshCw, TriangleAlert, WalletCards } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
@@ -51,9 +52,9 @@ const stats = computed(() => [
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <h1 class="text-[28px] font-bold tracking-[-0.04em]">Overview</h1>
-        <p class="kicker mt-1.5">{{ latestSync ? `Last synced ${date(latestSync)}` : 'Let’s get this money' }}</p>
+        <p class="kicker mt-1.5">{{ latestSync ? `SimpleFIN synced ${date(latestSync)}` : 'Let’s get this money' }}</p>
       </div>
-      <Button size="lg" class="h-auto min-h-11 whitespace-normal" :disabled="!!busy || !overview.configured" @click="$emit('sync')">
+      <Button size="lg" class="h-auto min-h-11 whitespace-normal" :disabled="!!busy || (!overview.configured && !overview.accounts.some(a => a.source === 'tastytrade'))" @click="$emit('sync')">
         <RefreshCw :class="{ 'animate-spin': busy === 'sync' }" />
         {{ busy === 'sync' ? 'Syncing… this may take a few minutes' : 'Sync accounts' }}
       </Button>
@@ -142,9 +143,10 @@ const stats = computed(() => [
               <Badge v-if="item.balance_override !== null" variant="secondary">Manual amount</Badge>
             </div>
           </div>
-          <div class="ml-auto grid flex-none gap-1 text-right whitespace-nowrap">
+          <div class="ml-auto grid min-w-0 gap-1 text-right whitespace-nowrap">
             <strong class="text-sm">{{ money(item.balance_override ?? item.balance, item.currency) }}</strong>
             <span v-if="item.source === 'manual'" class="text-xs text-muted-foreground">Updated {{ date(item.balance_date, { month: 'short', day: 'numeric' }) }}</span>
+            <BrokerBalance v-else-if="item.source === 'tastytrade'" :account="item" />
             <span v-else-if="item.balance_override !== null" class="text-xs text-muted-foreground">SimpleFIN: {{ money(item.balance, item.currency) }}</span>
             <span v-else class="text-xs text-muted-foreground">SimpleFIN · {{ date(item.balance_date, { month: 'short', day: 'numeric' }) }}</span>
           </div>
