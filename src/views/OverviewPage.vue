@@ -6,6 +6,7 @@ import { RouterLink } from 'vue-router'
 import { date, money } from '../format.js'
 import { accountTypeLabel } from '../account-types.js'
 import SimpleFinSetup from '../components/SimpleFinSetup.vue'
+import SpendingCard from '../components/SpendingCard.vue'
 import NetWorthChart from '../components/NetWorthChart.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -13,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 
-const names = { totals:'Balances', chart:'Net worth chart', accounts:'Account list', history:'Import history' }
+const names = { totals:'Balances', chart:'Net worth chart', categories:'Spend by category', spending:'Spending', accounts:'Account list', history:'Import history' }
 const editing=ref(false)
 const layout=ref(Object.keys(names))
 const hidden=ref([])
@@ -33,6 +34,25 @@ function move(i,delta){
 }
 const props = defineProps({ overview: { type: Object, required: true }, loading: Boolean, busy: String, connect: { type: Function, required: true } })
 defineEmits(['sync', 'history'])
+const months = ref(null)
+const spendingError = ref('')
+const showSpending = computed(() => !hidden.value.includes('categories') || !hidden.value.includes('spending'))
+watch([() => props.overview, () => props.loading, showSpending], async ([, loading, visible], _, cleanup) => {
+  if (loading || !visible) return
+  const controller = new AbortController()
+  cleanup(() => controller.abort())
+  try {
+    const response = await fetch('/api/insights', { signal: controller.signal })
+    if (!response.ok) throw new Error()
+    const report = await response.json()
+    if (!controller.signal.aborted) {
+      months.value = report.months
+      spendingError.value = ''
+    }
+  } catch {
+    if (!controller.signal.aborted) spendingError.value = 'Could not load spending. Refresh to try again.'
+  }
+}, { immediate: true })
 const imports = computed(() => props.overview.imports)
 const oldest = computed(() => imports.value.length ? Math.min(...imports.value.map(item => item.start)) : null)
 const latestSync = computed(() => { const syncs = imports.value.filter(item => item.kind === 'sync'); return syncs.length ? Math.max(...syncs.map(item => item.completed_at)) : null })
@@ -123,6 +143,9 @@ const stats = computed(() => [
 
     </template>
     <NetWorthChart v-if="widget==='chart'" :revision="overview" />
+
+    <SpendingCard v-if="widget==='categories' || widget==='spending'" :categories="widget==='categories'"
+      :months="months" :imports="imports" :error="spendingError" />
 
     <!-- Accounts -->
     <section v-if="widget==='accounts'" class="space-y-4 pt-4">

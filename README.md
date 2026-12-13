@@ -261,6 +261,12 @@ For the single binary, open http://127.0.0.1:3001. Environment variables can als
    Syncs also request pending transactions. They are stored with a pending flag and shown at the top of **Transactions**. Each sync replaces an account's pending transactions with SimpleFIN's current list: one that posts under the same ID becomes a posted transaction, and one that posts under a new ID (or is dropped by the bank) is removed in favor of the posted version. Pending transactions do not affect balances or net worth, which come from the balances SimpleFIN reports. Banks that do not support pending transactions simply return none.
 4. Open **Transactions** to search descriptions or filter by account, money in/out, and UTC month. The table is paginated. Balances are shown per currency; totals are not converted between currencies.
 
+## Spending on Overview
+
+**Spend by category** ranks posted expenses across all accounts. Select a category to see its transactions. **Spending** compares cumulative totals by UTC day. Both cards start with the latest month of posted activity and keep currencies separate. Use **Customize dashboard** to hide or move either card.
+
+For a month in progress, the two amounts above the chart cover the same number of days. The comparison line continues through the rest of the earlier month when available. Completed months use their full totals. Missing imports can affect comparisons. Pending charges, transfers and positive amounts are excluded, just as in Insights.
+
 ## Manage accounts and net worth
 
 Open **Accounts** to classify each connected account or add an account manually. New accounts need review and are excluded from tracked net worth until you classify them. You can exclude any account, for example a duplicate. For a credit card or loan, choose whether SimpleFIN reports money owed as a positive or negative amount. DDBY converts that convention into a signed contribution, so a credit or overpayment can increase net worth.

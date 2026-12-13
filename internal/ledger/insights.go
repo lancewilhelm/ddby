@@ -9,12 +9,13 @@ import (
 )
 
 type Month struct {
-	Month      string            `json:"month"`
-	Currency   string            `json:"currency"`
-	Income     string            `json:"income"`
-	Spending   string            `json:"spending"`
-	Savings    string            `json:"savings"`
-	Categories map[string]string `json:"categories"`
+	DailySpending map[int]string    `json:"dailySpending,omitempty"`
+	Month         string            `json:"month"`
+	Currency      string            `json:"currency"`
+	Income        string            `json:"income"`
+	Spending      string            `json:"spending"`
+	Savings       string            `json:"savings"`
+	Categories    map[string]string `json:"categories"`
 }
 type Recurring struct {
 	Merchant string `json:"merchant"`
@@ -33,6 +34,7 @@ type Report struct {
 }
 type totals struct {
 	in, out    decimal.Decimal
+	daily      map[int]decimal.Decimal
 	categories map[string]decimal.Decimal
 }
 
@@ -73,7 +75,13 @@ func Insights(ctx context.Context, q DBTX) (Report, error) {
 			return report, err
 		}
 		day := time.Unix(item.Last, 0).UTC()
-		monthly.add(day.Format("2006-01"), item.Currency, category, value)
+		month := monthly.add(day.Format("2006-01"), item.Currency, category, value)
+		if value.IsNegative() {
+			if month.daily == nil {
+				month.daily = map[int]decimal.Decimal{}
+			}
+			month.daily[day.Day()] = month.daily[day.Day()].Add(value.Neg())
+		}
 		weekly.add(WeekStart(day).Format(time.DateOnly), item.Currency, category, value)
 		if source == "Split" || value.IsZero() {
 			continue
@@ -111,7 +119,7 @@ func WeekStart(day time.Time) time.Time {
 
 type buckets map[[2]string]*totals
 
-func (b buckets) add(period, currency, category string, value decimal.Decimal) {
+func (b buckets) add(period, currency, category string, value decimal.Decimal) *totals {
 	key := [2]string{period, currency}
 	g := b[key]
 	if g == nil {
@@ -125,11 +133,18 @@ func (b buckets) add(period, currency, category string, value decimal.Decimal) {
 	} else {
 		g.in = g.in.Add(value)
 	}
+	return g
 }
 func (b buckets) list() []Month {
 	result := []Month{}
 	for k, g := range b {
 		m := Month{Month: k[0], Currency: k[1], Income: g.in.String(), Spending: g.out.String(), Savings: g.in.Add(g.out.Neg()).String(), Categories: map[string]string{}}
+		if len(g.daily) > 0 {
+			m.DailySpending = make(map[int]string, len(g.daily))
+			for day, sum := range g.daily {
+				m.DailySpending[day] = sum.String()
+			}
+		}
 		for name, sum := range g.categories {
 			m.Categories[name] = sum.String()
 		}
