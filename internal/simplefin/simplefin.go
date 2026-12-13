@@ -576,81 +576,102 @@ func ImportOlder(ctx context.Context, sqlDB *sql.DB, client HTTPDoer, accessValu
 	return ImportRange(ctx, sqlDB, client, accessValue, MonthBefore(oldest.Int64), end, "history", now)
 }
 
-// ClaimToken exchanges a one-time SimpleFIN setup token for an access URL and
-// writes it to accessFile with 0600 permissions without overwriting an existing file.
+var (
+	ErrInvalidToken = errors.New("Copy the complete setup token from SimpleFIN Bridge and try again.")
+	ErrConfigured   = errors.New("SimpleFIN access file already exists. Move it aside before claiming a new token.")
+	ErrStorage      = errors.New("DDBY cannot create the access file. Check the data directory permissions before trying again.")
+	ErrClaim        = errors.New("SimpleFIN could not confirm the connection. Check SimpleFIN Bridge and generate a new token if needed.")
+	ErrSave         = errors.New("The token was claimed but could not be saved. Check available storage and create a new setup token.")
+)
+
+// ClaimToken allows the local CLI to use other SimpleFIN providers.
 func ClaimToken(ctx context.Context, client HTTPDoer, setupToken, accessFile string) error {
+	return claimToken(ctx, client, setupToken, accessFile, false)
+}
+
+// ClaimBridgeToken restricts network destinations for browser-supplied tokens.
+func ClaimBridgeToken(ctx context.Context, client HTTPDoer, setupToken, accessFile string) error {
+	return claimToken(ctx, client, setupToken, accessFile, true)
+}
+
+func bridgeHost(u *url.URL) bool {
+	return u.Host == "bridge.simplefin.org" || u.Host == "beta-bridge.simplefin.org"
+}
+
+func claimToken(ctx context.Context, client HTTPDoer, setupToken, accessFile string, bridgeOnly bool) error {
+	decoded, err := decodeBase64Flexible(strings.TrimSpace(setupToken))
+	if err != nil {
+		return ErrInvalidToken
+	}
+	claimURL, err := url.Parse(strings.TrimSpace(string(decoded)))
+	if err != nil || claimURL.Scheme != "https" || claimURL.Host == "" || claimURL.User != nil {
+		return ErrInvalidToken
+	}
+	if bridgeOnly {
+		code, ok := strings.CutPrefix(claimURL.Path, "/simplefin/claim/")
+		if !bridgeHost(claimURL) || !ok || code == "" || code == "." || code == ".." || strings.ContainsAny(code, "/\\") || claimURL.RawQuery != "" || claimURL.Fragment != "" {
+			return ErrInvalidToken
+		}
+	}
 	if accessFile == "" {
 		accessFile = ".local/simplefin-access"
 	}
-	if _, err := os.Stat(accessFile); err == nil {
-		return fmt.Errorf("An access file already exists at %s. Move it aside before claiming a new token.", accessFile)
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
+	if err := os.MkdirAll(filepath.Dir(accessFile), 0700); err != nil {
+		return ErrStorage
 	}
 
-	trimmed := strings.TrimSpace(setupToken)
-	if trimmed == "" {
-		return errors.New("No setup token was entered. Run the command again to try.")
+	// Reserve the destination before consuming a single-use token, including
+	// when a CLI setup races with a browser request. Remove failed reservations.
+	f, err := os.OpenFile(accessFile, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if errors.Is(err, os.ErrExist) {
+		return ErrConfigured
 	}
-
-	decoded, err := decodeBase64Flexible(trimmed)
 	if err != nil {
-		return errors.New("The setup token is invalid. Copy the whole token from SimpleFIN Bridge and try again.")
+		return ErrStorage
 	}
-	claimURL, err := url.Parse(strings.TrimSpace(string(decoded)))
-	if err != nil || claimURL.Scheme == "" || claimURL.Host == "" {
-		return errors.New("The setup token is invalid. Copy the whole token from SimpleFIN Bridge and try again.")
-	}
-	if claimURL.Scheme != "https" || claimURL.User != nil {
-		return errors.New("The setup token is not a valid HTTPS claim URL.")
-	}
-
-	// Ensure the parent directory exists before consuming the one-time token.
-	if err := os.MkdirAll(filepath.Dir(accessFile), 0o700); err != nil {
-		return fmt.Errorf("Could not prepare directory for %s: %w", accessFile, err)
-	}
+	saved := false
+	defer func() {
+		if !saved {
+			_ = f.Close()
+			_ = os.Remove(accessFile)
+		}
+	}()
 
 	if client == nil {
 		client = NewHTTPClient()
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, claimTimeout)
 	defer cancel()
-
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, claimURL.String(), nil)
 	if err != nil {
-		return errors.New("The setup token is invalid. Copy the whole token from SimpleFIN Bridge and try again.")
+		return ErrInvalidToken
 	}
 	resp, err := client.Do(req)
+	// Transport errors can include the secret claim URL.
 	if err != nil {
-		return fmt.Errorf("Claim request failed: %w", err)
+		return ErrClaim
 	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if isRedirectStatus(resp.StatusCode) {
-		return errors.New("Claim failed: unexpected redirect from SimpleFIN.")
-	}
+	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("Claim failed (HTTP %d). The setup token may have been used or compromised; check and disable it in SimpleFIN Bridge if necessary.", resp.StatusCode)
+		return ErrClaim
 	}
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 16*1024))
-	if err != nil {
-		return fmt.Errorf("Could not read SimpleFIN claim response: %w", err)
+	const limit = 16 * 1024
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil || len(body) > limit {
+		return ErrClaim
 	}
 	accessValue := strings.TrimSpace(string(body))
-	if _, err := ValidateAccessURL(accessValue); err != nil {
-		return err
+	access, err := ValidateAccessURL(accessValue)
+	if err != nil || bridgeOnly && !bridgeHost(access) {
+		return ErrClaim
 	}
-
-	f, err := os.OpenFile(accessFile, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return fmt.Errorf("The token was claimed, but the access URL could not be saved to %s. Generate a new setup token and try again.", accessFile)
+	if _, err = io.WriteString(f, accessValue+"\n"); err != nil {
+		return ErrSave
 	}
-	_, writeErr := io.WriteString(f, accessValue+"\n")
-	closeErr := f.Close()
-	if writeErr != nil || closeErr != nil {
-		return fmt.Errorf("The token was claimed, but the access URL could not be saved to %s. Generate a new setup token and try again.", accessFile)
+	if err = f.Close(); err != nil {
+		return ErrSave
 	}
+	saved = true
 	return nil
 }
 

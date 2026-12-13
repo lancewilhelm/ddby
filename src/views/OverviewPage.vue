@@ -4,6 +4,7 @@ import { ArrowDownToLine, ArrowLeft, CalendarDays, ChevronDown, CreditCard, Land
 import { RouterLink } from 'vue-router'
 import { date, money } from '../format.js'
 import { accountTypeLabel } from '../account-types.js'
+import SimpleFinSetup from '../components/SimpleFinSetup.vue'
 import NetWorthChart from '../components/NetWorthChart.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -29,7 +30,7 @@ function move(i,delta){
  const [widget]=layout.value.splice(i,1)
  layout.value.splice(i+delta,0,widget)
 }
-const props = defineProps({ overview: { type: Object, required: true }, loading: Boolean, busy: String })
+const props = defineProps({ overview: { type: Object, required: true }, loading: Boolean, busy: String, connect: { type: Function, required: true } })
 defineEmits(['sync', 'history'])
 const imports = computed(() => props.overview.imports)
 const oldest = computed(() => imports.value.length ? Math.min(...imports.value.map(item => item.start)) : null)
@@ -45,11 +46,7 @@ const stats = computed(() => [
 
 <template>
   <div class="space-y-6">
-    <Alert v-if="!loading && !overview.configured" variant="violet">
-      <Landmark />
-      <AlertTitle>Connect your finances</AlertTitle>
-      <AlertDescription>Set up your SimpleFIN access outside the app to start bringing your accounts together. See the README for the quick setup.</AlertDescription>
-    </Alert>
+    <SimpleFinSetup v-if="!loading && overview.configured === false" :connect="connect" />
 
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
