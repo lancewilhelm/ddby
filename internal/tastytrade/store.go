@@ -6,6 +6,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/lancewilhelm/ddby/internal/ledger"
 )
 
@@ -30,6 +32,7 @@ func Links(ctx context.Context, db *sql.DB) ([]Link, error) {
 
 type update struct {
 	Link
+	name    string
 	balance Balance
 	history map[int64]string
 	warning string
@@ -48,13 +51,32 @@ func (c Client) Refresh(ctx context.Context, db *sql.DB, newLink *Link) ([]strin
 			return nil, err
 		}
 	}
-	if len(links) == 0 {
-		return nil, nil
-	}
 	session, accounts, openErr := c.Open(ctx)
+	if openErr != nil && len(links) == 0 {
+		return []string{openErr.Error()}, nil
+	}
+	known := map[string]bool{}
+	for _, l := range links {
+		known[l.ID] = true
+	}
 	byID := map[string]Account{}
 	for _, a := range accounts {
-		byID[a.ID()] = a
+		id := a.ID()
+		byID[id] = a
+		if newLink != nil || known[id] {
+			continue
+		}
+		known[id] = true
+		var paused bool
+		if err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM tastytrade_paused WHERE broker_id=?)", id).Scan(&paused); err != nil {
+			return nil, err
+		}
+		if !paused {
+			links = append(links, Link{ID: id})
+		}
+	}
+	if len(links) == 0 {
+		return nil, nil
 	}
 	var updates []update
 	var warnings []string
@@ -71,6 +93,10 @@ func (c Client) Refresh(ctx context.Context, db *sql.DB, newLink *Link) ([]strin
 			if err != nil {
 				u.warning = err.Error()
 			} else {
+				if l.Key == "" {
+					u.Key = "tastytrade:" + uuid.NewString()
+					u.name = a.Label()
+				}
 				u.balance = b
 				u.history, err = session.History(ctx, a)
 				if err != nil {
@@ -84,7 +110,10 @@ func (c Client) Refresh(ctx context.Context, db *sql.DB, newLink *Link) ([]strin
 			}
 			warnings = append(warnings, u.warning)
 		}
-		updates = append(updates, u)
+		// Wait for a valid balance before creating an account.
+		if u.Key != "" {
+			updates = append(updates, u)
+		}
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -100,12 +129,39 @@ func (c Client) Refresh(ctx context.Context, db *sql.DB, newLink *Link) ([]strin
 		if n, _ := res.RowsAffected(); n != 1 {
 			return nil, errors.New("Select a manual USD investment account.")
 		}
+		// Only an untouched discovery can be folded into a manual investment.
+		var pending string
+		err = tx.QueryRowContext(ctx, `SELECT account_key FROM tastytrade_links
+ WHERE broker_id=? AND account_key LIKE 'tastytrade:%'
+ AND NOT EXISTS(SELECT 1 FROM account_settings WHERE account_key=tastytrade_links.account_key)`, newLink.ID).Scan(&pending)
+		if err == nil {
+			for _, q := range []string{"DELETE FROM account_refresh WHERE account_key=?", "DELETE FROM tastytrade_links WHERE account_key=?", "DELETE FROM accounts WHERE key=?"} {
+				if _, err = tx.ExecContext(ctx, q, pending); err != nil {
+					return nil, err
+				}
+			}
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		if _, err = tx.ExecContext(ctx, "DELETE FROM tastytrade_paused WHERE broker_id=?", newLink.ID); err != nil {
+			return nil, err
+		}
 		if _, err = tx.ExecContext(ctx, "INSERT INTO tastytrade_links(account_key,broker_id) VALUES(?,?)", newLink.Key, newLink.ID); err != nil {
 			return nil, err
 		}
 	}
 	changed := false
 	for _, u := range updates {
+		if u.name != "" {
+			// As with SimpleFIN, no settings row means Needs review.
+			if _, err = tx.ExecContext(ctx, `INSERT INTO accounts(key,name,institution,currency,balance,balance_date)
+ VALUES(?,?,'tastytrade','USD',?,?)`, u.Key, u.name, u.balance.Net.String(), u.balance.Updated.Unix()); err != nil {
+				return nil, err
+			}
+			if _, err = tx.ExecContext(ctx, "INSERT INTO tastytrade_links(account_key,broker_id) VALUES(?,?)", u.Key, u.ID); err != nil {
+				return nil, err
+			}
+		}
 		res, err := tx.ExecContext(ctx, "UPDATE tastytrade_links SET warning=? WHERE account_key=? AND broker_id=?", u.warning, u.Key, u.ID)
 		if err != nil {
 			return nil, err

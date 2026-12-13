@@ -7,15 +7,17 @@ Keep SimpleFIN connected for your other institutions. DDBY can also read Net Liq
 1. Enable two-factor authentication. In tastytrade, open **Manage → My Profile → API → OAuth Applications** and register a personal application. Select only **read**. For **Callback URL** (Redirect URI), enter `https://localhost`. The form requires a full URL. DDBY uses a [personal grant](https://developer.tastytrade.com/docs/authentication/oauth2/), so you can use this placeholder even on Unraid. No public address or open port is needed. Save the client secret when it appears. tastytrade shows it only once.
 2. Select **Manage → Create Grant** and save the refresh token. Keep both values private. Anyone who can access your DDBY server can see account balances and change links. Restrict access to trusted users.
 3. In DDBY, open **Accounts → Connect tastytrade for Net Liq** over HTTPS, localhost or a trusted private connection. Paste the client secret and refresh token, then select **Connect tastytrade**. DDBY verifies access before saving either value. No restart is required.
-4. Select **Preview accounts**. Compare the last four digits, type, Net Liq and withdrawal amount with tastytrade. The preview makes read-only requests and leaves your ledger unchanged.
+4. New accounts appear in **Accounts** with a **Needs review** badge. Compare the last four digits, type, Net Liq and withdrawal amount with tastytrade. Select **Sync tastytrade** to check again without using a SimpleFIN request.
 
 DDBY saves the credentials in an owner-only file called `tastytrade-access` beside the configured SimpleFIN access file. The default is `.local/tastytrade-access` locally or `/app/data/tastytrade-access` in Docker. Protect this file and its backups. The dashboard cannot display or replace stored credentials.
 
 Existing installations can still supply both `TASTYTRADE_CLIENT_SECRET` and `TASTYTRADE_REFRESH_TOKEN`. These take precedence over the file. To switch to browser setup, remove both variables and restart DDBY.
 
-## Match accounts
+## Review accounts
 
-Choose an existing manual USD investment for each brokerage account and select **Link account**. If needed, use **Add manual account** first. Repeat the preview to link another account. DDBY keeps your name, account key, inclusion setting and prior snapshots. A broker account can have only one link. Keep duplicate SimpleFIN cash and buying power entries excluded.
+Select **Edit** and choose an account type such as **Investment**. Leave **Include in tracked net worth** on and select **Save account** to count Net Liq. Turn inclusion off to exclude the account. New balances stay out of net worth until classified.
+
+If you already track the same account manually, use **Match manual accounts** before saving its settings. Choose the corresponding manual USD investment and select **Link account**. DDBY keeps your name, account key, inclusion setting and prior snapshots. A broker account can have only one link. Keep duplicate SimpleFIN cash and buying power entries excluded.
 
 **Overview → Sync accounts** and scheduled syncs refresh both providers. Each successful provider saves its own snapshot. The household chart shows the last snapshot of each day. SimpleFIN’s request limit applies only to SimpleFIN calls. Importing older SimpleFIN transactions leaves tastytrade alone.
 
@@ -31,11 +33,11 @@ The [account balances endpoint](https://developer.tastytrade.com/reference/balan
 
 ## Explore Net Liq history
 
-In **Accounts**, choose a linked investment and move the slider or use the arrow keys to inspect each close. DDBY requests [one year of Net Liq history](https://developer.tastytrade.com/reference/net-liquidating-value-history/getNetLiqHistory/) and retains saved points across syncs. Deposits and withdrawals affect the series. This chart does not estimate historical household net worth or investment returns.
+In **Accounts → Net Liq history**, choose a linked investment and move the slider or use the arrow keys to inspect each close. DDBY requests [one year of Net Liq history](https://developer.tastytrade.com/reference/net-liquidating-value-history/getNetLiqHistory/) and retains saved points across syncs. Deposits and withdrawals affect the series. This chart does not estimate historical household net worth or investment returns.
 
 If a request fails, check the warning on the account and the timestamp. DDBY keeps the last good balance and history. A history outage alone does not block a current balance update. If access was revoked, create a new grant. For browser setup, remove the old tastytrade access file on the server and reload Accounts to reconnect. If using environment variables, update them and restart DDBY.
 
-**Return to manual** stops updates for that account, keeps the last reported Net Liq and clears any override or sign reversal. Saved broker history remains in SQLite and reappears if you link the same broker account again. To revoke access entirely, delete the grant in tastytrade and remove the saved access file or both variables from DDBY.
+**Switch to manual** stops updates for that account, keeps the last reported Net Liq and clears any override or sign reversal. Saved broker history remains in SQLite and reappears if you link the same broker account again. To revoke access entirely, delete the grant in tastytrade and remove the saved access file or both variables from DDBY.
 
 ## Plaid Investments
 

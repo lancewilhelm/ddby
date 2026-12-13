@@ -29,7 +29,8 @@ const error = ref('')
 const liability = computed(() => isLiability(form.value?.accountType))
 const amountPattern = /^-?\d{1,15}(?:\.\d{1,8})?$/
 const selected = computed(() => props.overview.accounts.find(account => account.key === editing.value))
-const sortedAccounts = computed(() => [...props.overview.accounts].sort((a, b) => Number(!a.included) - Number(!b.included)))
+const reviewOrder = account => !account.included ? 2 : account.account_type === 'unclassified' ? 0 : 1
+const sortedAccounts = computed(() => [...props.overview.accounts].sort((a, b) => reviewOrder(a) - reviewOrder(b)))
 const sheetOpen = computed(() => adding.value || !!selected.value)
 const balanceSource = computed({ get: () => form.value?.useManual ? 'manual' : 'simplefin', set: value => { form.value.useManual = value === 'manual' } })
 const preview = computed(() => {
@@ -127,7 +128,7 @@ async function save() {
           <strong class="text-sm">{{ money(account.balance_override ?? account.balance, account.currency) }}</strong>
           <span v-if="account.source === 'manual'" class="text-xs text-muted-foreground">Updated {{ date(account.balance_date) }}</span>
           <BrokerBalance v-else-if="account.source === 'tastytrade'" :account="account" />
-            <span v-else-if="account.balance_override !== null" class="text-xs text-muted-foreground">SimpleFIN: {{ money(account.balance, account.currency) }}</span>
+          <span v-else-if="account.balance_override !== null" class="text-xs text-muted-foreground">SimpleFIN: {{ money(account.balance, account.currency) }}</span>
           <span v-else class="text-xs text-muted-foreground">SimpleFIN · {{ date(account.balance_date) }}</span>
         </div>
         <Button variant="outline" size="sm" class="ml-auto sm:ml-2" :disabled="saving" @click="edit(account)"><Pencil /> Edit<span class="sr-only"> {{ account.name }}</span></Button>
@@ -145,7 +146,7 @@ async function save() {
           <ManualAccountForm :key="editing ?? 'new'" :account="adding ? null : selected" :saving="saving" :error="error" @save="saveManual" @cancel="close" @delete="deleteManual" />
         </template>
 
-        <!-- Configure a connected (SimpleFIN) account -->
+        <!-- Configure a connected account -->
         <form v-else-if="selected && form" class="flex min-h-full flex-col" @submit.prevent="save">
           <SheetHeader class="border-b-2 border-edge p-6">
             <SheetTitle>Make it make sense.</SheetTitle>
@@ -153,6 +154,12 @@ async function save() {
           </SheetHeader>
 
           <div class="grid gap-6 p-6">
+            <p v-if="selected.source === 'tastytrade' && selected.account_type === 'unclassified'" class="text-sm text-muted-foreground">
+              Exclude any SimpleFIN duplicates before including this account.
+              <template v-if="overview.accounts.some(a => a.source === 'manual' && a.account_type === 'investment' && a.currency === 'USD')">
+                If you already track it manually, cancel and choose <strong>Match manual accounts</strong> to keep the existing entry.
+              </template>
+            </p>
             <div class="grid gap-2">
               <Label for="account-type">Account type</Label>
               <Select :model-value="form.accountType" :disabled="saving" @update:model-value="changeType">

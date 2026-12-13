@@ -89,6 +89,16 @@ func TestTastytradeLifecycle(t *testing.T) {
 		}
 		return value
 	}
+	// Existing connections must discover accounts before any manual match.
+	mode = "missing"
+	call("sync", "", 502)
+	mode = ""
+	call("tastytrade/sync", "", 200)
+	call("sync", "", 200)
+	rows, err := ledger.ListAccounts(ctx, d)
+	if err != nil || len(rows) != 4 || ledger.CalculateNetWorth(rows).Unclassified != 1 || ledger.CalculateNetWorth(rows).Groups[0].NetWorth != "10" {
+		t.Fatal(rows, err)
+	}
 	var preview []struct{ ID, Label, Net string }
 	if json.Unmarshal([]byte(call("tastytrade/preview", "", 200)), &preview) != nil || len(preview) != 1 || preview[0].Net != "100.123" || !strings.HasSuffix(preview[0].Label, "2345") {
 		t.Fatal(preview)
@@ -105,7 +115,7 @@ func TestTastytradeLifecycle(t *testing.T) {
 			}
 		}
 	}
-	check("manual", "10", false)
+	// Matching must consume the pending row without changing prior snapshots.
 	link := `{"key":"a","id":"` + preview[0].ID + `"}`
 	call("tastytrade/link", link, 200)
 	check("tastytrade", "102.123", false)
@@ -164,7 +174,71 @@ func TestTastytradeLifecycle(t *testing.T) {
 	if ok, _ := ledger.IsManualAccount(ctx, d, "a"); !ok {
 		t.Fatal("unlink failed")
 	}
+	mode = ""
+	call("tastytrade/sync", "", 200)
+	if links, err := tastytrade.Links(ctx, d); err != nil || len(links) != 0 {
+		t.Fatal("sync undid manual choice", links, err)
+	}
 	if call("tastytrade/history?key=a", "", 200) != "[]" {
 		t.Fatal("unlinked history visible")
+	}
+}
+
+func TestTastytradeReview(t *testing.T) {
+	ctx := t.Context()
+	d, _, err := db.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	transport := brokerTransport(func(r *http.Request) (*http.Response, error) {
+		var body string
+		switch r.URL.Path {
+		case "/oauth/token":
+			body = `{"access_token":"token"}`
+		case "/customers/me/accounts":
+			body = `{"data":{"items":[{"account":{"account-number":"ABC12345","account-type-name":"Individual"}},{"account":{"account-number":"XYZ98765","account-type-name":"IRA"}}]}}`
+		case "/accounts/ABC12345/balances", "/accounts/XYZ98765/balances":
+			body = `{"data":{"currency":"USD","account-number":"` + strings.Split(r.URL.Path, "/")[2] + `","net-liquidating-value":"200","updated-at":"2026-06-08T01:10:30Z"}}`
+		case "/accounts/ABC12345/net-liq/history", "/accounts/XYZ98765/net-liq/history":
+			body = `{"data":{"items":[{"time":"2026-05-01","close":"100"}]}}`
+		default:
+			t.Fatal(r.URL)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	s := New(Options{DB: d, Tasty: tastytrade.Client{Secret: "secret", RefreshToken: "refresh", Transport: transport}})
+	syncAccounts := func() []ledger.Account {
+		t.Helper()
+		if warnings, status, err := s.runImport(ctx, "scheduled"); err != nil || status != 200 || len(warnings) > 0 {
+			t.Fatal(warnings, status, err)
+		}
+		a, err := ledger.ListAccounts(ctx, d)
+		if err != nil || len(a) != 2 {
+			t.Fatal(a, err)
+		}
+		return a
+	}
+	a := syncAccounts()
+	if n := ledger.CalculateNetWorth(a); n.Unclassified != 2 || n.Included != 0 {
+		t.Fatal(n)
+	}
+	for i, account := range a {
+		if account.Source != "tastytrade" || !account.Included || account.AccountType != "unclassified" || !strings.Contains(account.Name, "••••") {
+			t.Fatal(account)
+		}
+		body, _ := json.Marshal(map[string]any{"accountKey": account.Key, "accountType": "investment", "included": i == 0, "signMode": "as_reported"})
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, httptest.NewRequest("PUT", "/api/account-settings", strings.NewReader(string(body))))
+		if rec.Code != 200 {
+			t.Fatal(rec.Body)
+		}
+	}
+	after := syncAccounts()
+	if after[0].Key != a[0].Key || after[1].Key != a[1].Key || !after[0].Included || after[1].Included {
+		t.Fatal(after)
+	}
+	if n := ledger.CalculateNetWorth(after); n.Unclassified != 0 || n.Included != 1 || n.Excluded != 1 || n.Groups[0].NetWorth != "200" {
+		t.Fatal(n)
 	}
 }

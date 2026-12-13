@@ -12,6 +12,7 @@ const linked = computed(() => props.overview.accounts.filter(a => a.source === '
 const options = ref(null)
 const choices = ref({})
 const busy = ref(false)
+const showHistory = ref(false)
 const error = ref('')
 const selected = ref('')
 const account = computed(() => linked.value.find(a => a.key === selected.value) || linked.value[0])
@@ -36,7 +37,7 @@ function inspect(event) {
   cursor.value = line.value.reduce((best, p, i) =>
     Math.abs(p.x - x) < Math.abs(line.value[best].x - x) ? i : best, 0)
 }
-watch([() => account.value?.key, () => props.overview.revision], async ([key], _, onCleanup) => {
+watch([() => showHistory.value && account.value?.key, () => props.overview.revision], async ([key], _, onCleanup) => {
   let cancelled = false
   onCleanup(() => { cancelled = true })
   points.value = []
@@ -65,13 +66,19 @@ async function run(action, body) {
     if (action === 'preview') options.value = data
     else {
       options.value = null
-      selected.value = body.key
+      if (body?.key) selected.value = body.key
+      if (data.warnings?.length) error.value = data.warnings.join(' ')
       await props.refresh()
     }
     choices.value = {}
   } catch (e) { error.value = e.message }
   finally { busy.value = false }
 }
+watch(() => props.overview.tastytrade, configured => {
+  // Existing connections may predate account discovery.
+  if (configured && !linked.value.length) run('sync')
+}, { immediate: true })
+
 function unlink() {
   if (confirm('Stop syncing this account and use the last Net Liq as its manual balance? This clears any manual override and sign reversal.')) {
     run('unlink', { key: account.value.key })
@@ -86,20 +93,29 @@ function unlink() {
   <TastytradeSetup v-else-if="overview.tastytrade === false" :refresh="refresh" />
   <Card v-if="overview.tastytrade || linked.length" class="gap-4 p-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h2 class="text-lg font-bold">tastytrade · Net Liq</h2>
-      <Button v-if="overview.tastytrade" variant="outline" size="sm" :disabled="busy" @click="run('preview')">
-        {{ busy ? 'Connecting…' : 'Preview accounts' }}
-      </Button>
+      <h2 class="font-bold">tastytrade</h2>
+      <div class="flex flex-wrap gap-2">
+        <Button v-if="linked.length" variant="outline" size="sm" :aria-expanded="showHistory" @click="showHistory = !showHistory">
+          {{ showHistory ? 'Hide history' : 'Net Liq history' }}
+        </Button>
+        <Button v-if="overview.tastytrade && investments.length" variant="outline" size="sm" :disabled="busy" @click="run('preview')">
+          Match manual accounts
+        </Button>
+        <Button v-if="overview.tastytrade" variant="outline" size="sm" :disabled="busy" @click="run('sync')">
+          {{ busy ? 'Connecting…' : 'Sync tastytrade' }}
+        </Button>
+      </div>
     </div>
     <p v-if="!overview.tastytrade" class="text-sm">Sync paused. Reconnect with the same tastytrade login to resume.</p>
-    <p v-else-if="!linked.length || options" class="text-sm text-muted-foreground">
-      Match each account to a manual USD investment. Linking replaces its balance with Net Liq and keeps its name and history.
-      Exclude any SimpleFIN duplicates from net worth.
+    <p v-else-if="!busy && !linked.length && !error" class="text-sm text-muted-foreground">No active accounts found. Sync again to check for new accounts.</p>
+    <p v-else-if="linked.some(a => a.account_type === 'unclassified' && a.included)" class="text-sm text-muted-foreground">
+      Choose Edit on each account marked Needs review. Only classified, included balances count toward net worth.
+      <template v-if="investments.length">If you already track an account manually, match it before reviewing to avoid counting it twice.</template>
     </p>
     <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
     <template v-if="options">
-      <p v-if="!options.length">No unlinked accounts found.</p>
-      <p v-else-if="!investments.length">Add a manual USD investment to link another account.</p>
+      <p v-if="!options.length">No accounts available to match.</p>
+      <p v-else class="text-sm">Link a matching manual investment to keep its name and settings and replace its balance with Net Liq.</p>
       <div v-for="item in options" :key="item.id" class="flex flex-wrap items-center gap-3 border-t pt-4 text-sm">
         <div class="mr-auto grid gap-1">
           <strong>{{ item.label }}</strong>
@@ -120,7 +136,7 @@ function unlink() {
       </div>
       <Button variant="ghost" size="sm" class="self-start" @click="options = null">Close preview</Button>
     </template>
-    <template v-if="account">
+    <template v-if="account && showHistory">
       <div class="flex flex-wrap gap-2">
         <Button v-for="a in linked" :key="a.key" size="sm" :variant="account.key === a.key ? 'default' : 'outline'"
           :disabled="busy" :aria-pressed="account.key === a.key" @click="selected = a.key">{{ a.name }}</Button>
@@ -143,7 +159,7 @@ function unlink() {
       <p v-else class="text-sm">{{ historyError || 'No saved closes yet. Sync accounts to refresh history.' }}</p>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <p class="text-xs text-muted-foreground">Broker history includes deposits and withdrawals.</p>
-        <Button variant="ghost" size="sm" :disabled="busy" @click="unlink">Return to manual</Button>
+        <Button v-if="account.account_type !== 'unclassified'" variant="ghost" size="sm" :disabled="busy" @click="unlink">Switch to manual</Button>
       </div>
     </template>
   </Card>
