@@ -28,6 +28,7 @@ type Options struct {
 	MCP            http.HandlerFunc
 	DB             *sql.DB
 	WebFS          fs.FS
+	AccessFile     string
 	AccessURL      func() (string, error)
 	HTTPClient     simplefin.HTTPDoer
 	TrustedOrigins []string
@@ -40,6 +41,7 @@ type Server struct {
 	interval       time.Duration
 	db             *sql.DB
 	webFS          fs.FS
+	accessFile     string
 	accessURL      func() (string, error)
 	httpClient     simplefin.HTTPDoer
 	trustedOrigins map[string]struct{}
@@ -72,6 +74,7 @@ func New(opts Options) *Server {
 	s := &Server{ai: opts.AI, interval: opts.Interval,
 		db:             opts.DB,
 		webFS:          opts.WebFS,
+		accessFile:     opts.AccessFile,
 		accessURL:      accessFn,
 		httpClient:     httpClient,
 		trustedOrigins: trusted,
@@ -95,6 +98,7 @@ func New(opts Options) *Server {
 	mux.HandleFunc("DELETE /api/manual-accounts", s.wrapAPI(s.handleDeleteManualAccount))
 	mux.HandleFunc("PUT /api/account-settings", s.wrapAPI(s.handleAccountSettings))
 	mux.HandleFunc("GET /api/transactions", s.wrapAPI(s.handleTransactions))
+	mux.HandleFunc("POST /api/simplefin/setup", s.wrapAPI(s.handleSetup))
 	mux.HandleFunc("POST /api/sync", s.wrapAPI(s.handleImport("sync")))
 	mux.HandleFunc("POST /api/history", s.wrapAPI(s.handleImport("history")))
 	mux.Handle("/", NewSPAHandler(opts.WebFS))

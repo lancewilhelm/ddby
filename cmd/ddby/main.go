@@ -169,8 +169,9 @@ func runServer(cfg config.Config) error {
 	}
 	handler := httpapi.New(httpapi.Options{
 		AI: integrations.AIConfig(), MCP: remote, Interval: interval,
-		DB:    sqlDB,
-		WebFS: webFS,
+		DB:         sqlDB,
+		WebFS:      webFS,
+		AccessFile: cfg.SimpleFINAccessFile,
 		AccessURL: func() (string, error) {
 			return simplefin.AccessURL(cfg.SimpleFINAccessURL, cfg.SimpleFINAccessFile)
 		},

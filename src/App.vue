@@ -10,7 +10,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 const route = useRoute()
-const overview = ref({ accounts: [], imports: [], transactionCount: 0, configured: false, netWorth: { groups: [], included: 0, unclassified: 0, excluded: 0, invalid: 0 } })
+const overview = ref({ accounts: [], imports: [], transactionCount: 0, configured: null, netWorth: { groups: [], included: 0, unclassified: 0, excluded: 0, invalid: 0 } })
 const loading = ref(true)
 const busy = ref('')
 const error = ref('')
@@ -67,6 +67,28 @@ const refreshTimer = setInterval(() => {
   if (!document.hidden && !busy.value && !loading.value) loadOverview(true).catch(() => {})
 }, 60000)
 onUnmounted(() => clearInterval(refreshTimer))
+async function connectSimpleFin(token) {
+  busy.value = 'setup'
+  error.value = ''
+  try {
+    const response = await fetch('/api/simplefin/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+    }).catch(() => null)
+    if (!response) throw new Error('Connection interrupted. Refresh the page to check whether setup finished.')
+    const result = await response.json().catch(() => null)
+    if (!response.ok || !result?.configured) {
+      if (response.status === 409) await Promise.allSettled([loadOverview()])
+      throw new Error(result?.error || 'Could not confirm setup. Refresh the page before trying again.')
+    }
+    revision++
+    overview.value = { ...overview.value, configured: true }
+    toast.success('SimpleFIN connected. Select Sync accounts to import your data.')
+  } finally {
+    busy.value = ''
+  }
+}
 async function saveAccount(settings) {
   await api('/api/account-settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) })
   try { await loadOverview() } catch { error.value = 'Account saved, but the overview could not refresh. Reload the page to try again.' }
@@ -194,7 +216,7 @@ const navClass = active => [
           </Alert>
 
           <RouterView v-slot="{ Component }">
-            <component :is="Component" v-if="route.name === 'overview'" :overview="overview" :loading="loading" :busy="busy" @sync="run('sync')" @history="run('history')" />
+            <component :is="Component" v-if="route.name === 'overview'" :overview="overview" :loading="loading" :busy="busy" :connect="connectSimpleFin" @sync="run('sync')" @history="run('history')" />
             <component :is="Component" v-else-if="route.name === 'accounts'" :overview="overview" :save-account="saveAccount" :save-manual-account="saveManualAccount" :delete-manual-account="deleteManualAccount" />
             <component :is="Component" v-else :overview="overview" @error="error = $event" />
           </RouterView>
