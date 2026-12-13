@@ -4,7 +4,7 @@ Keep SimpleFIN connected for your other institutions. DDBY can also read Net Liq
 
 ## Set up access
 
-1. Enable two-factor authentication. In tastytrade, open **Manage → My Profile → API → OAuth Applications** and register a personal application. Select only **read**. Save the client secret when it appears. Register a redirect URI as required by the form. DDBY uses a [personal grant](https://developer.tastytrade.com/docs/authentication/oauth2/) and needs no public callback.
+1. Enable two-factor authentication. In tastytrade, open **Manage → My Profile → API → OAuth Applications** and register a personal application. Select only **read**. For **Callback URL** (Redirect URI), enter `https://localhost`. The form requires a full URL. DDBY uses a [personal grant](https://developer.tastytrade.com/docs/authentication/oauth2/), so you can use this placeholder even on Unraid. No public address or open port is needed. Save the client secret when it appears. tastytrade shows it only once.
 2. Select **Manage → Create Grant** and save the refresh token. Keep both values private. Anyone who can access your DDBY server can see account balances and change links. Restrict access to trusted users.
 3. In DDBY, open **Accounts → Connect tastytrade for Net Liq** over HTTPS, localhost or a trusted private connection. Paste the client secret and refresh token, then select **Connect tastytrade**. DDBY verifies access before saving either value. No restart is required.
 4. Select **Preview accounts**. Compare the last four digits, type, Net Liq and withdrawal amount with tastytrade. The preview makes read-only requests and leaves your ledger unchanged.

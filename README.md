@@ -73,7 +73,7 @@ Paste the setup token at the prompt and press Enter. The token stays hidden whil
 
 ### Connect tastytrade (optional)
 
-Use a personal read-only grant to sync Net Liq and cash available to withdraw. Open **Accounts → Connect tastytrade for Net Liq** and enter the client secret and refresh token. DDBY verifies and stores them on the server. Preview and match each account to a manual USD investment, then inspect its historical closes. See [tastytrade setup](docs/tastytrade.md) for setup, matching and troubleshooting.
+Use a personal read-only grant to sync Net Liq and cash available to withdraw. When registering the OAuth application, enter `https://localhost` for **Callback URL** (Redirect URI). Open **Accounts → Connect tastytrade for Net Liq** and enter the client secret and refresh token. DDBY verifies and stores them on the server. Preview and match each account to a manual USD investment, then inspect its historical closes. See [tastytrade setup](docs/tastytrade.md) for setup, matching and troubleshooting.
 
 ### Permissions
 
