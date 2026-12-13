@@ -15,7 +15,7 @@ const data = ref(null),
   answer = ref(''),
   busy = ref(false),
   limit = ref(12)
-const destination = computed(() => ({ openai: 'OpenAI', ollama: 'local Ollama' }[data.value?.aiProvider] || 'the server-configured model'))
+const destination = computed(() => ({ chatgpt: 'ChatGPT using your plan', claude: 'the Claude API', openai: 'the OpenAI API', ollama: 'local Ollama' }[data.value?.aiProvider] || 'the server-configured model'))
 const drafts = ref({})
 const key = (item) => JSON.stringify([item.account, item.id])
 const categories = computed(() => [
@@ -120,6 +120,7 @@ function ask() {
           >{{ t }} {{ t === 'Inbox' ? data.items.length : t === 'Alerts' ? data.alerts.length : '' }}</Button
         >
       </div>
+      <p v-if="data.ai && data.aiProvider === 'chatgpt'" class="text-sm">Using ChatGPT plan · <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer" class="underline">Manage usage</a></p>
       <Card v-if="tab === 'Inbox'" class="min-w-0 gap-4 p-5">
         <h2>Uncategorized transactions</h2>
         <p v-if="!data.items.length">You're all caught up.</p>

@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { ChartNoAxesCombined, Landmark, Sparkles, RefreshCw } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { read } from '../workspace.js'
+import ChatGPTPlan from '../components/ChatGPTPlan.vue'
 import SimpleFinSetup from '../components/SimpleFinSetup.vue'
 import TastytradeSetup from '../components/TastytradeSetup.vue'
 import { Badge } from '@/components/ui/badge'
@@ -59,7 +60,7 @@ function close() {
 async function save(remove = false) {
   if (
     saving.value ||
-    (remove && !confirm('Turn off AI and remove the saved model settings for everyone using this server?'))
+    (remove && !confirm('Turn off shared AI and remove the saved model settings for everyone using this server?'))
   )
     return
   saving.value = true
@@ -85,7 +86,9 @@ async function save(remove = false) {
   <section class="mx-auto grid max-w-4xl gap-6 text-sm">
     <div>
       <h1 class="text-[28px] font-bold tracking-[-0.04em]">Settings</h1>
-      <p class="mt-1 text-muted-foreground">Connections apply to everyone using this DDBY server.</p>
+      <p class="mt-1 text-muted-foreground">
+        Bank connections and API settings are shared. ChatGPT and appearance apply to this browser.
+      </p>
     </div>
     <Card class="min-w-0 gap-0 divide-y p-0">
       <div v-if="loading || overview.configured == null" class="p-5 text-muted-foreground">
@@ -156,6 +159,10 @@ async function save(remove = false) {
             <h2 class="font-heading text-base font-bold">AI assistance</h2>
             <p class="text-xs text-muted-foreground">Category suggestions and optional answers in Review</p>
           </div>
+        </div>
+        <ChatGPTPlan v-if="settings" :plan="settings.chatgpt" @update="settings.chatgpt = $event" />
+        <div class="flex flex-wrap items-center gap-3">
+          <h3 class="mr-auto font-bold">Shared AI · API keys or Ollama</h3>
           <Badge v-if="ai?.enabled" variant="violet">Configured</Badge>
           <Button
             v-if="ai && !ai.error && ai.provider !== 'server' && !editing"
@@ -188,17 +195,18 @@ async function save(remove = false) {
           >
             <option value="ollama">Ollama on this server</option>
             <option value="openai">OpenAI API</option>
+            <option value="claude">Claude API</option>
           </select>
           <p class="text-xs text-muted-foreground">
             {{
               provider === 'ollama'
                 ? 'Ollama must be running at 127.0.0.1:11434 from DDBY. For another host or container, set DDBY_CHAT_URL and DDBY_MODEL on the server.'
-                : 'Requests go to OpenAI and may incur API charges. Enter a key each time you save.'
+                : 'Requests may incur API charges. Enter a key each time you save.'
             }}
           </p>
           <Label for="model">Model name</Label>
           <Input id="model" v-model="model" required maxlength="200" autocapitalize="off" spellcheck="false" />
-          <template v-if="provider === 'openai'">
+          <template v-if="provider !== 'ollama'">
             <Label for="model-key">API key</Label>
             <Input
               id="model-key"
@@ -214,7 +222,7 @@ async function save(remove = false) {
             summary and up to 12 months of category totals. Use a provider you trust.
           </p>
           <div class="flex flex-wrap gap-2">
-            <Button type="submit" :disabled="saving || !model.trim() || (provider === 'openai' && !key.trim())"
+            <Button type="submit" :disabled="saving || !model.trim() || (provider !== 'ollama' && !key.trim())"
               >Save AI settings</Button
             >
             <Button type="button" variant="ghost" :disabled="saving" @click="close">Cancel</Button>
@@ -222,11 +230,14 @@ async function save(remove = false) {
         </form>
         <div v-else-if="ai?.enabled" class="flex flex-wrap items-center justify-between gap-2">
           <span class="break-all"
-            >{{ ai.provider === 'ollama' ? 'Local Ollama' : 'OpenAI API' }} · {{ ai.model }}</span
+            >{{
+              ai.provider === 'ollama' ? 'Local Ollama' : ai.provider === 'claude' ? 'Claude API' : 'OpenAI API'
+            }}
+            · {{ ai.model }}</span
           >
-          <Button variant="ghost" size="sm" :disabled="saving" @click="save(true)">Turn off AI</Button>
+          <Button variant="ghost" size="sm" :disabled="saving" @click="save(true)">Turn off shared AI</Button>
         </div>
-        <p v-else-if="ai" class="text-muted-foreground">AI is off. Local calculations still work.</p>
+        <p v-else-if="ai" class="text-muted-foreground">Shared AI is off. Local calculations still work.</p>
       </section>
       <div v-if="settings" class="flex flex-wrap items-center gap-3 p-4 sm:p-6">
         <span class="grid size-10 place-items-center rounded-lg bg-violet-soft text-violet-ink"

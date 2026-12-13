@@ -43,6 +43,7 @@ type Options struct {
 // Server serves the DDBY API and embedded Vue SPA.
 type Server struct {
 	aiMu           sync.Mutex
+	planLocks      [256]sync.Mutex
 	aiFile         string
 	tastyFile      string
 	tasty          tastytrade.Client
@@ -91,6 +92,7 @@ func New(opts Options) *Server {
 	}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/settings/chatgpt/{action}", s.wrapAPI(s.planAction))
 	mux.HandleFunc("GET /api/settings", s.wrapAPI(s.settings))
 	mux.HandleFunc("PUT /api/settings/ai", s.wrapAPI(s.saveModel))
 	mux.HandleFunc("DELETE /api/settings/ai", s.wrapAPI(s.saveModel))

@@ -15,6 +15,7 @@ import (
 // Browser settings select known destinations. Custom endpoints and credentials
 // supplied by the operator cannot be redirected from the dashboard.
 var modelEndpoints = map[string]string{
+	"claude": integrations.Claude,
 	"ollama": "http://127.0.0.1:11434/api/chat",
 	"openai": "https://api.openai.com/v1/chat/completions",
 }
@@ -42,7 +43,7 @@ func (s *Server) modelConfig() (integrations.AI, string, error) {
 		return integrations.AI{}, "", err
 	}
 	var cfg modelSettings
-	if json.Unmarshal(raw, &cfg) != nil || modelEndpoints[cfg.Provider] == "" || cfg.Model == "" || (cfg.Provider == "openai" && cfg.Key == "") {
+	if json.Unmarshal(raw, &cfg) != nil || modelEndpoints[cfg.Provider] == "" || cfg.Model == "" || (cfg.Provider != "ollama" && cfg.Key == "") {
 		return integrations.AI{}, "", errors.New("invalid model configuration")
 	}
 	return integrations.AI{URL: modelEndpoints[cfg.Provider], Model: cfg.Model, Key: cfg.Key}, cfg.Provider, nil
@@ -52,6 +53,7 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 	ai, provider, err := s.modelConfig()
 	writeJSON(w, 200, map[string]any{
 		"ai":          map[string]any{"enabled": ai.Enabled(), "provider": provider, "model": ai.Model, "error": err != nil},
+		"chatgpt":     s.planStatus(r),
 		"syncSeconds": int64(s.interval.Seconds()),
 	})
 }
@@ -92,21 +94,21 @@ func (s *Server) saveModel(w http.ResponseWriter, r *http.Request) {
 		fail(400, "Choose a provider and enter a model name.")
 		return
 	}
-	if cfg.Provider == "openai" && cfg.Key == "" {
-		fail(400, "Enter the OpenAI API key.")
+	if cfg.Provider != "ollama" && cfg.Key == "" {
+		fail(400, "Enter the API key.")
 		return
 	}
 	if cfg.Provider == "ollama" {
 		cfg.Key = ""
 	}
-	if err := writeModelSettings(s.aiFile, cfg); err != nil {
+	if err := writePrivateJSON(s.aiFile, cfg); err != nil {
 		fail(500, "Could not save AI settings. Check the server storage permissions.")
 		return
 	}
 	s.settings(w, r)
 }
 
-func writeModelSettings(path string, cfg modelSettings) error {
+func writePrivateJSON(path string, cfg any) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err

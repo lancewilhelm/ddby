@@ -1,11 +1,13 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/lancewilhelm/ddby/internal/integrations"
 	"github.com/lancewilhelm/ddby/internal/ledger"
 )
 
@@ -59,7 +61,7 @@ func (s *Server) planning(mux *http.ServeMux) {
 			return
 		}
 		now := time.Now()
-		ai, provider, _ := s.modelConfig()
+		ai, provider, _ := s.reviewModel(r, false)
 		writeJSON(w, 200, map[string]any{"items": items, "weekly": report.Brief(now, false), "monthly": report.Brief(now, true), "alerts": report.Alerts, "ai": ai.Enabled(), "aiProvider": provider})
 	}))
 	mux.HandleFunc("POST /api/assistant", s.wrapAPI(s.assistant))
@@ -109,8 +111,12 @@ func (s *Server) assistant(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "Enter one merchant or a question up to 1000 bytes."})
 		return
 	}
-	ai, provider, _ := s.modelConfig()
-	if input.Provider != "" && input.Provider != provider {
+	ai, provider, configErr := s.reviewModel(r, input.Provider == "chatgpt")
+	if configErr != nil && provider == "chatgpt" {
+		writeJSON(w, 503, map[string]string{"error": "Check your ChatGPT connection in Settings. No API key was used."})
+		return
+	}
+	if (input.Provider != "" || provider == "chatgpt") && input.Provider != provider {
 		writeJSON(w, 409, map[string]string{"error": "The AI provider changed. Reload Review before trying again."})
 		return
 	}
@@ -122,6 +128,17 @@ func (s *Server) assistant(w http.ResponseWriter, r *http.Request) {
 		categories = nil
 	}
 	answer, err := ai.Complete(r.Context(), task, data, categories)
+	if err != nil && provider == "chatgpt" {
+		msg := "ChatGPT could not complete the request. Check Settings or retry."
+		if errors.Is(err, integrations.ErrLimit) {
+			msg = "ChatGPT usage limit reached. Check your plan usage or try later."
+		}
+		if errors.Is(err, integrations.ErrGrant) {
+			msg = "Reconnect ChatGPT in Settings."
+		}
+		writeJSON(w, 502, map[string]string{"error": msg + " No API key was used."})
+		return
+	}
 	if input.Merchant != "" {
 		answer = strings.Trim(answer, ` ."`)
 		for _, name := range categories {
