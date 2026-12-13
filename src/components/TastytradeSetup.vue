@@ -40,9 +40,8 @@ async function submit() {
 </script>
 
 <template>
-  <details class="rounded-xl border-2 border-violet/60 bg-violet-soft p-4 text-sm text-violet-ink"
-    @toggle="!$event.target.open && clear()">
-    <summary class="cursor-pointer font-bold">Connect tastytrade for Net Liq</summary>
+  <section class="rounded-xl border-2 border-violet/60 bg-violet-soft p-4 text-sm text-violet-ink">
+    <h3 class="font-bold">Connect tastytrade for Net Liq</h3>
     <ol class="mt-3 list-decimal space-y-1 pl-5 leading-relaxed">
       <li>
         In <a href="https://my.tastytrade.com/" target="_blank" rel="noopener noreferrer" class="font-bold underline">
@@ -54,7 +53,7 @@ async function submit() {
       <li>Save the client secret when it appears. tastytrade shows it only once.</li>
       <li>Click <strong>Finish Setup</strong>. Next to your application, select <strong>Manage → Create Grant</strong> to get your refresh token.</li>
     </ol>
-    <p class="mt-3">Use a trusted connection. DDBY saves both values on the server. New accounts will appear below for review.</p>
+    <p class="mt-3">Use a trusted connection. DDBY saves both values on the server. Open Accounts after connecting to review your investments.</p>
     <form class="mt-4 grid gap-4" autocomplete="off" @submit.prevent="submit">
       <div class="grid gap-3 sm:grid-cols-2">
         <div class="grid min-w-0 gap-2">
@@ -74,5 +73,5 @@ async function submit() {
         {{ saving ? 'Verifying…' : 'Connect tastytrade' }}
       </Button>
     </form>
-  </details>
+  </section>
 </template>

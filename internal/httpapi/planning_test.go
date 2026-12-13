@@ -45,7 +45,7 @@ func TestAssistantDataBoundary(t *testing.T) {
 		t.Fatal(body)
 	}
 	call(`{"interpret":true,"question":"Spending in January 2026?"}`)
-	if body := <-payloads; strings.Contains(body, "Sensitive") || strings.Contains(body, "Private account") || !strings.Contains(body, "spending") {
+	if body := <-payloads; strings.Contains(body, "Sensitive") || strings.Contains(body, "Private account") || strings.Contains(body, "dailySpending") || !strings.Contains(body, "spending") {
 		t.Fatal(body)
 	}
 	var overrides int

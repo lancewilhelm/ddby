@@ -15,6 +15,7 @@ const data = ref(null),
   answer = ref(''),
   busy = ref(false),
   limit = ref(12)
+const destination = computed(() => ({ openai: 'OpenAI', ollama: 'local Ollama' }[data.value?.aiProvider] || 'the server-configured model'))
 const drafts = ref({})
 const key = (item) => JSON.stringify([item.account, item.id])
 const categories = computed(() => [
@@ -86,7 +87,7 @@ function suggest(item) {
   return run(async () => {
     const draft = drafts.value[key(item)]
     draft.edited = true
-    draft.category = (await read('assistant', { merchant: item.merchant })).answer
+    draft.category = (await read('assistant', { merchant: item.merchant, provider: data.value.aiProvider })).answer
     draft.source = 'AI suggestion'
   })
 }
@@ -94,7 +95,7 @@ function ask() {
   return run(async () => {
     answer.value = ''
     source.value = ''
-    const result = await read('assistant', { question: question.value, interpret: interpret.value })
+    const result = await read('assistant', { question: question.value, interpret: interpret.value, provider: data.value.aiProvider })
     answer.value = result.answer
     source.value = result.source
   })
@@ -124,7 +125,7 @@ function ask() {
         <p v-if="!data.items.length">You're all caught up.</p>
         <p v-else class="text-muted-foreground">
           Review each suggestion before saving. Past choices are used when your manual categories agree for a merchant.
-          {{ data.ai ? 'Suggest sends only the normalized merchant to your configured model.' : 'AI suggestions are off.' }}
+          {{ data.ai ? `Suggest sends the normalized merchant to ${destination}.` : 'AI suggestions are off.' }}
         </p>
         <datalist id="review-categories">
           <option v-for="c in categories" :key="c">{{ c }}</option>
@@ -205,9 +206,9 @@ function ask() {
         </p>
         <label v-if="data.ai" class="flex items-start gap-2"
           ><input type="checkbox" v-model="interpret" />Include an AI interpretation. This sends your question, weekly
-          summary and up to 12 monthly reports with category totals to your configured model. AI can make mistakes.</label
+          summary and up to 12 monthly reports with category totals to {{ destination }}. AI can make mistakes.</label
         >
-        <p v-else>AI is off. Configure DDBY_CHAT_URL and DDBY_MODEL to enable interpretation.</p>
+        <p v-else>AI is off. <RouterLink to="/settings" class="font-semibold underline">Manage AI in Settings</RouterLink>.</p>
         <form class="grid gap-3" @submit.prevent="ask">
           <textarea
             class="rounded-lg border-2 bg-card p-3"

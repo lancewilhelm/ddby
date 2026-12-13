@@ -11,6 +11,7 @@ import (
 	"net/url"
 
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -24,6 +25,7 @@ const maxJSONBodyBytes = 4096
 
 // Options configures the DDBY HTTP handler.
 type Options struct {
+	AIFile         string
 	TastyFile      string
 	Tasty          tastytrade.Client
 	AI             integrations.AI
@@ -40,6 +42,8 @@ type Options struct {
 
 // Server serves the DDBY API and embedded Vue SPA.
 type Server struct {
+	aiMu           sync.Mutex
+	aiFile         string
 	tastyFile      string
 	tasty          tastytrade.Client
 	ai             integrations.AI
@@ -76,7 +80,7 @@ func New(opts Options) *Server {
 		}
 	}
 
-	s := &Server{tastyFile: opts.TastyFile, tasty: opts.Tasty, ai: opts.AI, interval: opts.Interval,
+	s := &Server{aiFile: opts.AIFile, tastyFile: opts.TastyFile, tasty: opts.Tasty, ai: opts.AI, interval: opts.Interval,
 		db:             opts.DB,
 		webFS:          opts.WebFS,
 		accessFile:     opts.AccessFile,
@@ -87,6 +91,9 @@ func New(opts Options) *Server {
 	}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/settings", s.wrapAPI(s.settings))
+	mux.HandleFunc("PUT /api/settings/ai", s.wrapAPI(s.saveModel))
+	mux.HandleFunc("DELETE /api/settings/ai", s.wrapAPI(s.saveModel))
 	s.tastyRoutes(mux)
 	s.reports(mux)
 	s.planning(mux)

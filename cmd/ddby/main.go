@@ -169,6 +169,7 @@ func runServer(cfg config.Config) error {
 		return err
 	}
 	handler := httpapi.New(httpapi.Options{
+		AIFile:    filepath.Join(filepath.Dir(cfg.SimpleFINAccessFile), "ai-settings.json"),
 		TastyFile: filepath.Join(filepath.Dir(cfg.SimpleFINAccessFile), "tastytrade-access"),
 		Tasty:     tastytrade.Client{Secret: strings.TrimSpace(os.Getenv("TASTYTRADE_CLIENT_SECRET")), RefreshToken: strings.TrimSpace(os.Getenv("TASTYTRADE_REFRESH_TOKEN"))},
 		AI:        integrations.AIConfig(), MCP: remote, Interval: interval,

@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { CalendarDays, Inbox, Menu, ChartColumn, History, CircleAlert, Landmark, TriangleAlert, LayoutDashboard, Monitor, Moon, Sun, WalletCards, X } from '@lucide/vue'
+import { CalendarDays, Settings, Inbox, Menu, ChartColumn, History, CircleAlert, Landmark, TriangleAlert, LayoutDashboard, Monitor, Moon, Sun, WalletCards, X } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -48,6 +48,7 @@ const navItems = [
   { to: '/review', name: 'review', label: 'Review', icon: Inbox },
   { to: '/planning', name: 'planning', label: 'Planning', icon: CalendarDays },
   { to: '/activity', name: 'activity', label: 'Sync activity', icon: History },
+  { to: '/settings', name: 'settings', label: 'Settings', icon: Settings },
 ]
 const pageLabel = computed(() => navItems.find(item => item.name === route.name)?.label ?? 'Overview')
 
@@ -84,7 +85,7 @@ async function connectSimpleFin(token) {
     }
     revision++
     overview.value = { ...overview.value, configured: true }
-    toast.success('SimpleFIN connected. Select Sync accounts to import your data.')
+    toast.success('SimpleFIN connected. Select Sync accounts on Overview to import your data.')
   } finally {
     busy.value = ''
   }
@@ -142,19 +143,6 @@ const navClass = active => [
           </RouterLink>
         </nav>
 
-        <div class="mt-auto grid gap-2 rounded-lg border-2 border-border bg-muted p-3">
-          <span id="theme-label" class="text-sm font-semibold">Appearance</span>
-          <div role="radiogroup" aria-labelledby="theme-label" class="grid grid-cols-3 gap-1">
-            <button
-              v-for="option in THEMES" :key="option.value" type="button" role="radio" :aria-checked="theme === option.value"
-              :class="['flex h-12 flex-col items-center justify-center gap-1 rounded-md border-2 text-[11px] font-semibold transition-[background-color,color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                       theme === option.value ? 'border-edge bg-lime text-[#201d2b] shadow-brutal-sm dark:border-lime' : 'border-transparent text-muted-foreground hover:bg-card hover:text-foreground']"
-              @click="theme = option.value"
-            >
-              <component :is="option.icon" class="size-4" /> {{ option.label }}
-            </button>
-          </div>
-        </div>
       </aside>
 
       <main class="min-w-0 flex-1 md:ml-60">
@@ -216,7 +204,9 @@ const navClass = active => [
           </Alert>
 
           <RouterView v-slot="{ Component }">
-            <component :is="Component" v-if="route.name === 'overview'" :overview="overview" :loading="loading" :busy="busy" :connect="connectSimpleFin" @sync="run('sync')" @history="run('history')" />
+            <component :is="Component" v-if="route.name === 'overview'" :overview="overview" :loading="loading" :busy="busy" @sync="run('sync')" @history="run('history')" />
+            <component :is="Component" v-else-if="route.name === 'settings'" :overview="overview" :loading="loading"
+              :connect="connectSimpleFin" :refresh="loadOverview" :themes="THEMES" v-model:theme="theme" />
             <component :is="Component" v-else-if="route.name === 'accounts'" :overview="overview" :refresh="loadOverview" :save-account="saveAccount" :save-manual-account="saveManualAccount" :delete-manual-account="deleteManualAccount" />
             <component :is="Component" v-else :overview="overview" @error="error = $event" />
           </RouterView>

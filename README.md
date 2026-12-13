@@ -57,7 +57,7 @@ In the Unraid WebGUI, go to **Docker** → **Add Container** (switch **Advanced 
 
 ### Connect SimpleFIN (or migrate existing data)
 
-**Fresh setup** — Open **Overview** on a trusted connection such as HTTPS, localhost or your private Tailscale network. Select [Get a setup token from SimpleFIN Bridge](https://bridge.simplefin.org/simplefin/create), paste the one-time token into DDBY and select **Connect SimpleFIN**. Then select **Sync accounts**. If scheduled sync is enabled, it can also run automatically.
+**Fresh setup** — Open **Settings → Set up SimpleFIN** on a trusted connection such as HTTPS, localhost or your private Tailscale network. Select [Get a setup token from SimpleFIN Bridge](https://bridge.simplefin.org/simplefin/create), paste the one-time token into DDBY and select **Connect SimpleFIN**. Then select **Overview → Sync accounts**. If scheduled sync is enabled, it can also run automatically.
 
 DDBY saves the access URL on the server with owner-only permissions. The form only appears before setup and cannot replace existing credentials. Anyone who can reach an unconfigured dashboard can initiate setup, so restrict access before starting DDBY. If migrating an existing ledger, follow the migration steps below instead.
 
@@ -73,7 +73,7 @@ Paste the setup token at the prompt and press Enter. The token stays hidden whil
 
 ### Connect tastytrade (optional)
 
-Use a personal read-only grant to sync Net Liq and cash available to withdraw. When registering the OAuth application, enter `https://localhost` for **Callback URL** (Redirect URI). Open **Accounts → Connect tastytrade for Net Liq** and enter the client secret and refresh token. DDBY verifies and stores them on the server. New accounts appear under **Needs review**. Choose **Edit** to classify them or match an existing manual investment. See [tastytrade setup](docs/tastytrade.md) for setup, matching and troubleshooting.
+Use a personal read-only grant to sync Net Liq and cash available to withdraw. When registering the OAuth application, enter `https://localhost` for **Callback URL** (Redirect URI). Open **Settings → Set up tastytrade** and enter the client secret and refresh token. DDBY verifies and stores them on the server. Open **Accounts** to discover investments under **Needs review**. Choose **Edit** to classify them or match an existing manual investment. See [tastytrade setup](docs/tastytrade.md) for setup, matching and troubleshooting.
 
 ### Permissions
 
@@ -133,7 +133,11 @@ Select a posted transaction's category and choose **Split transaction**. Enter p
 
 ### Optional AI
 
-The server uses a chat endpoint independently of MCP. Configure the following environment variables and restart DDBY. Leave them unset for local calculations only.
+AI starts off and works independently of MCP. Open **Settings → Set up AI** to choose Ollama on the same host as DDBY or the OpenAI API. Enter the model name and, for OpenAI, a key. Saving does not contact the provider. DDBY checks the connection when you first use AI in Review. OpenAI requests may cost money.
+
+Anyone with dashboard access can change shared connections. DDBY saves the model and any key in an owner-only plaintext file named `ai-settings.json` beside the SimpleFIN access file. Protect that directory and its backups. **Turn off AI** removes the saved file. Appearance preferences apply only to the current browser.
+
+For a custom endpoint, set the following variables and restart DDBY. Any nonempty variable in this table makes AI settings read-only in the dashboard. Remove all three and restart to resume using any previously saved settings.
 
 | Variable | Purpose |
 | --- | --- |
@@ -224,7 +228,7 @@ Ask your client to list the tools, then try “Show my last three months of cash
 
 ```sh
 npm ci
-# Optional alternative to setup on Overview
+# Optional alternative to setup in Settings
 npm run setup:simplefin
 ```
 

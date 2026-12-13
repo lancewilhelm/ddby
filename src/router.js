@@ -6,6 +6,7 @@ import AccountsPage from './views/AccountsPage.vue'
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
+    { path: '/settings', name: 'settings', component: () => import('./views/SettingsPage.vue') },
     { path: '/planning', name: 'planning', component: () => import('./views/PlanningPage.vue') },
     { path: '/review', name: 'review', component: () => import('./views/ReviewPage.vue') },
     { path: '/insights', name: 'insights', component: () => import('./views/InsightsPage.vue') },
