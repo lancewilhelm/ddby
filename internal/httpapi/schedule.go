@@ -44,7 +44,7 @@ func (s *Server) runImport(ctx context.Context, action string) (warnings []strin
 		return nil, 500, errors.New("Could not read SimpleFIN configuration.")
 	}
 	if access == "" && !syncBroker {
-		return nil, 400, errors.New("SimpleFIN is not configured. Connect SimpleFIN on Overview.")
+		return nil, 400, errors.New("SimpleFIN is not configured. Connect SimpleFIN in Settings.")
 	}
 	var before int64
 	if e = s.db.QueryRowContext(ctx, "SELECT coalesce(max(id),0) FROM net_worth_snapshots").Scan(&before); e != nil {

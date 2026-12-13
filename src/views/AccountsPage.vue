@@ -107,7 +107,7 @@ async function save() {
       <div class="grid size-11 flex-none place-items-center rounded-lg bg-violet-soft text-violet-ink"><Landmark class="size-5" /></div>
       <div>
         <strong class="text-sm">No accounts to manage yet</strong>
-        <p class="mt-1 text-xs text-muted-foreground">Sync from the overview or add an account manually to get started.</p>
+        <p class="mt-1 text-xs text-muted-foreground"><RouterLink to="/settings" class="underline">Connect a provider in Settings</RouterLink> or add an account manually.</p>
       </div>
     </Card>
 

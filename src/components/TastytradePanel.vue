@@ -1,5 +1,4 @@
 <script setup>
-import TastytradeSetup from './TastytradeSetup.vue'
 import { computed, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -87,10 +86,6 @@ function unlink() {
 </script>
 
 <template>
-  <p v-if="overview.tastytradeConfigError" role="alert" class="text-sm text-destructive">
-    Could not read tastytrade credentials. Check the server configuration and access file.
-  </p>
-  <TastytradeSetup v-else-if="overview.tastytrade === false" :refresh="refresh" />
   <Card v-if="overview.tastytrade || linked.length" class="gap-4 p-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 class="font-bold">tastytrade</h2>
@@ -106,7 +101,7 @@ function unlink() {
         </Button>
       </div>
     </div>
-    <p v-if="!overview.tastytrade" class="text-sm">Sync paused. Reconnect with the same tastytrade login to resume.</p>
+    <p v-if="!overview.tastytrade" class="text-sm">Sync paused. Check your tastytrade connection in <RouterLink to="/settings" class="underline">Settings</RouterLink>.</p>
     <p v-else-if="!busy && !linked.length && !error" class="text-sm text-muted-foreground">No active accounts found. Sync again to check for new accounts.</p>
     <p v-else-if="linked.some(a => a.account_type === 'unclassified' && a.included)" class="text-sm text-muted-foreground">
       Choose Edit on each account marked Needs review. Only classified, included balances count toward net worth.

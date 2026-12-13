@@ -6,7 +6,6 @@ import { ArrowDownToLine, ArrowLeft, CalendarDays, ChevronDown, CreditCard, Land
 import { RouterLink } from 'vue-router'
 import { date, money } from '../format.js'
 import { accountTypeLabel } from '../account-types.js'
-import SimpleFinSetup from '../components/SimpleFinSetup.vue'
 import SpendingCard from '../components/SpendingCard.vue'
 import NetWorthChart from '../components/NetWorthChart.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -43,7 +42,7 @@ function resetLayout() {
   balanceOrder.value = Object.keys(balanceNames)
   hidden.value = []
 }
-const props = defineProps({ overview: { type: Object, required: true }, loading: Boolean, busy: String, connect: { type: Function, required: true } })
+const props = defineProps({ overview: { type: Object, required: true }, loading: Boolean, busy: String })
 defineEmits(['sync', 'history'])
 const months = ref(null)
 const spendingError = ref('')
@@ -80,7 +79,10 @@ const orderedStats = computed(() => balanceOrder.value.map(id => stats[id]))
 
 <template>
   <div class="space-y-6">
-    <SimpleFinSetup v-if="!loading && overview.configured === false" :connect="connect" />
+    <p v-if="!loading && overview.configured === false && !overview.tastytrade" class="text-sm text-muted-foreground">
+      <RouterLink to="/settings" class="font-bold text-violet-ink underline">Connect accounts in Settings</RouterLink>
+      to import balances and transactions.
+    </p>
 
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
@@ -203,7 +205,7 @@ const orderedStats = computed(() => balanceOrder.value.map(id => stats[id]))
         <div class="grid size-11 flex-none place-items-center rounded-lg bg-violet-soft text-violet-ink"><CreditCard class="size-5" /></div>
         <div>
           <strong class="text-sm">{{ overview.accounts.length ? 'No included accounts' : 'Your accounts go here' }}</strong>
-          <p class="mt-1 text-xs text-muted-foreground">{{ overview.accounts.length ? 'Include an account in Manage accounts to show it here.' : overview.configured ? 'Sync your accounts to bring everything into view.' : 'Once SimpleFIN is connected, your accounts will appear here.' }}</p>
+          <p class="mt-1 text-xs text-muted-foreground">{{ overview.accounts.length ? 'Include an account in Manage accounts to show it here.' : overview.configured ? 'Sync your accounts to bring everything into view.' : 'Manage connections in Settings.' }}</p>
         </div>
       </Card>
     </section>

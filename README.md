@@ -57,7 +57,7 @@ In the Unraid WebGUI, go to **Docker** → **Add Container** (switch **Advanced 
 
 ### Connect SimpleFIN (or migrate existing data)
 
-**Fresh setup** — Open **Overview** on a trusted connection such as HTTPS, localhost or your private Tailscale network. Select [Get a setup token from SimpleFIN Bridge](https://bridge.simplefin.org/simplefin/create), paste the one-time token into DDBY and select **Connect SimpleFIN**. Then select **Sync accounts**. If scheduled sync is enabled, it can also run automatically.
+**Fresh setup** — Open **Settings → Set up SimpleFIN** on a trusted connection such as HTTPS, localhost or your private Tailscale network. Select [Get a setup token from SimpleFIN Bridge](https://bridge.simplefin.org/simplefin/create), paste the one-time token into DDBY and select **Connect SimpleFIN**. Then select **Overview → Sync accounts**. If scheduled sync is enabled, it can also run automatically.
 
 DDBY saves the access URL on the server with owner-only permissions. The form only appears before setup and cannot replace existing credentials. Anyone who can reach an unconfigured dashboard can initiate setup, so restrict access before starting DDBY. If migrating an existing ledger, follow the migration steps below instead.
 
@@ -73,7 +73,7 @@ Paste the setup token at the prompt and press Enter. The token stays hidden whil
 
 ### Connect tastytrade (optional)
 
-Use a personal read-only grant to sync Net Liq and cash available to withdraw. When registering the OAuth application, enter `https://localhost` for **Callback URL** (Redirect URI). Open **Accounts → Connect tastytrade for Net Liq** and enter the client secret and refresh token. DDBY verifies and stores them on the server. New accounts appear under **Needs review**. Choose **Edit** to classify them or match an existing manual investment. See [tastytrade setup](docs/tastytrade.md) for setup, matching and troubleshooting.
+Use a personal read-only grant to sync Net Liq and cash available to withdraw. When registering the OAuth application, enter `https://localhost` for **Callback URL** (Redirect URI). Open **Settings → Set up tastytrade** and enter the client secret and refresh token. DDBY verifies and stores them on the server. Open **Accounts** to discover investments under **Needs review**. Choose **Edit** to classify them or match an existing manual investment. See [tastytrade setup](docs/tastytrade.md) for setup, matching and troubleshooting.
 
 ### Permissions
 
@@ -133,7 +133,32 @@ Select a posted transaction's category and choose **Split transaction**. Enter p
 
 ### Optional AI
 
-The server uses a chat endpoint independently of MCP. Configure the following environment variables and restart DDBY. Leave them unset for local calculations only.
+AI starts off and works independently of MCP. Set it up under **Settings → AI assistance**. Review names the provider before you send a request.
+
+#### ChatGPT subscription
+
+Eligible Plus and Pro users can [authorize ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source/) in this browser. Requests count toward your plan or credits. DDBY does not retry failed plan requests with a paid API key.
+
+1. Open DDBY at `http://127.0.0.1:3001/settings` if it runs on this computer. OpenAI requires a [loopback callback](https://developers.openai.com/siwc/token-sharing-open-source/sign-in). For Unraid, forward the DDBY port over SSH from the computer that runs your browser. Replace the login, hostname and remote port as needed.
+
+   ```sh
+   ssh -N -L 127.0.0.1:1455:127.0.0.1:3001 user@unraid
+   ```
+
+   Keep the tunnel open and use [Settings through the tunnel](http://127.0.0.1:1455/settings). Use the same browser and forwarded address for Review. The normal LAN address continues to use shared settings.
+2. Choose **Continue with ChatGPT** and approve plan usage. DDBY verifies your identity, then fetches your available models. Choose a model and select **Use ChatGPT plan**. Signing in does not send ledger data.
+3. Open **Review → Ask DDBY**. Check for **Using ChatGPT plan** before choosing AI interpretation. You can [manage usage in ChatGPT](https://chatgpt.com/settings/usage).
+4. **Disconnect** attempts to revoke the session, removes local tokens and restores shared AI for this browser. If revocation fails or you lose browser storage, revoke access in ChatGPT settings.
+
+Each browser profile stores a random DDBY identifier that gives access to its connection. Anyone using that profile can use the plan. Disconnect before clearing site data. The server stores OAuth credentials in owner-only plaintext files under `chatgpt/` beside the SimpleFIN access file. Protect the server and backups. Use a trusted host and keep each forwarded port dedicated to DDBY.
+
+#### Shared API keys and Ollama
+
+Choose **Set up AI** to use Ollama on the same host as DDBY, the OpenAI API or the Claude API. Enter a model name and, for either API, a key. Saving makes no model calls. API requests can incur separate charges.
+
+Anyone with dashboard access can change shared connections. DDBY saves the shared model and any key in an owner-only plaintext file named `ai-settings.json` beside the SimpleFIN access file. **Turn off shared AI** removes this file. A personal ChatGPT connection takes precedence in its browser.
+
+For a custom endpoint, set the following variables and restart DDBY. Any nonempty variable in this table makes shared AI settings read-only in the dashboard. Remove all three and restart to resume using any previously saved settings.
 
 | Variable | Purpose |
 | --- | --- |
@@ -224,7 +249,7 @@ Ask your client to list the tools, then try “Show my last three months of cash
 
 ```sh
 npm ci
-# Optional alternative to setup on Overview
+# Optional alternative to setup in Settings
 npm run setup:simplefin
 ```
 
