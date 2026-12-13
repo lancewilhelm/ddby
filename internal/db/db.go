@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS tastytrade_links (
  broker_id TEXT NOT NULL UNIQUE,
  warning TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS tastytrade_paused (
+ broker_id TEXT PRIMARY KEY
+);
 CREATE TABLE IF NOT EXISTS tastytrade_history (
  broker_id TEXT NOT NULL, stamp INTEGER NOT NULL, closing TEXT NOT NULL,
  PRIMARY KEY(broker_id,stamp)

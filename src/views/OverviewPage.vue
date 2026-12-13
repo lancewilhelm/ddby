@@ -54,7 +54,7 @@ const stats = computed(() => [
         <h1 class="text-[28px] font-bold tracking-[-0.04em]">Overview</h1>
         <p class="kicker mt-1.5">{{ latestSync ? `SimpleFIN synced ${date(latestSync)}` : 'Let’s get this money' }}</p>
       </div>
-      <Button size="lg" class="h-auto min-h-11 whitespace-normal" :disabled="!!busy || (!overview.configured && !overview.accounts.some(a => a.source === 'tastytrade'))" @click="$emit('sync')">
+      <Button size="lg" class="h-auto min-h-11 whitespace-normal" :disabled="!!busy || (!overview.configured && !overview.tastytrade && !overview.accounts.some(a => a.source === 'tastytrade'))" @click="$emit('sync')">
         <RefreshCw :class="{ 'animate-spin': busy === 'sync' }" />
         {{ busy === 'sync' ? 'Syncing… this may take a few minutes' : 'Sync accounts' }}
       </Button>

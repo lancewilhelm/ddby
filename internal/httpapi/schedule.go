@@ -32,16 +32,18 @@ func (s *Server) runImport(ctx context.Context, action string) (warnings []strin
 	defer s.syncing.Store(false)
 	access, accessErr := s.accessURL()
 	var e error
-	var linked bool
+	var hasLinks bool
 	if action != "history" {
-		if e = s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM tastytrade_links)").Scan(&linked); e != nil {
+		if e = s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM tastytrade_links)").Scan(&hasLinks); e != nil {
 			return nil, 500, errors.New("Could not check tastytrade links.")
 		}
 	}
-	if accessErr != nil && !linked {
+	broker, configErr := s.tasty.WithFile(s.tastyFile)
+	syncBroker := action != "history" && (hasLinks || broker.Configured())
+	if accessErr != nil && !syncBroker {
 		return nil, 500, errors.New("Could not read SimpleFIN configuration.")
 	}
-	if access == "" && !linked {
+	if access == "" && !syncBroker {
 		return nil, 400, errors.New("SimpleFIN is not configured. Connect SimpleFIN on Overview.")
 	}
 	var before int64
@@ -78,9 +80,8 @@ func (s *Server) runImport(ctx context.Context, action string) (warnings []strin
 			status = 429
 		}
 	}
-	if linked {
+	if syncBroker {
 		simpleFailed := err != nil
-		broker, configErr := s.tasty.WithFile(s.tastyFile)
 		brokerWarnings, brokerErr := broker.Refresh(ctx, s.db, nil)
 		if configErr != nil {
 			brokerWarnings = []string{tastyConfigError}

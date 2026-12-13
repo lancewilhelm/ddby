@@ -48,10 +48,13 @@ async function submit() {
         In <a href="https://my.tastytrade.com/" target="_blank" rel="noopener noreferrer" class="font-bold underline">
           tastytrade<ExternalLink class="ml-1 inline size-3.5" /></a>, open <strong>Manage → My Profile → API → OAuth Applications</strong>.
       </li>
-      <li>Create a production application with only <strong>read</strong> access. Save the client secret.</li>
-      <li>Select <strong>Manage → Create Grant</strong> to get your refresh token.</li>
+      <li>Create a production application with only <strong>read</strong> access.</li>
+      <li>For <strong>Callback URL</strong> (Redirect URI), enter <code class="select-all">https://localhost</code>.
+        DDBY uses a personal grant, so this address is unused.</li>
+      <li>Save the client secret when it appears. tastytrade shows it only once.</li>
+      <li>Click <strong>Finish Setup</strong>. Next to your application, select <strong>Manage → Create Grant</strong> to get your refresh token.</li>
     </ol>
-    <p class="mt-3">Use a trusted connection. DDBY saves both values on the server. You’ll choose which accounts to link next.</p>
+    <p class="mt-3">Use a trusted connection. DDBY saves both values on the server. New accounts will appear below for review.</p>
     <form class="mt-4 grid gap-4" autocomplete="off" @submit.prevent="submit">
       <div class="grid gap-3 sm:grid-cols-2">
         <div class="grid min-w-0 gap-2">
