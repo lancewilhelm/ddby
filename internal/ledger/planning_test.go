@@ -66,7 +66,7 @@ func TestSplitAtomicityAndTotals(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, err := ledger.Insights(ctx, d)
-	if err != nil || len(r.Months) != 1 || r.Months[0].Spending != "12.3" || r.Months[0].Categories["Dining"] != "2.2" {
+	if err != nil || len(r.Months) != 1 || r.Months[0].Spending != "12.3" || r.Months[0].DailySpending[1] != "12.3" || r.Months[0].Categories["Dining"] != "2.2" {
 		t.Fatal(r, err)
 	}
 	if _, err = d.Exec("UPDATE transactions SET amount='-14'"); err != nil {

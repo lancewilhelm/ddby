@@ -716,7 +716,12 @@ func ListTransactions(ctx context.Context, q DBTX, filter TransactionFilter) ([]
 		params = append(params, filter.Currency)
 	}
 	if filter.Category != "" {
-		where = append(where, "t.category = ? COLLATE NOCASE")
+		// Spending rows must match the exact category grouped by Insights.
+		if filter.Direction == "spending" {
+			where = append(where, "t.category = ? COLLATE BINARY")
+		} else {
+			where = append(where, "t.category = ? COLLATE NOCASE")
+		}
 		params = append(params, filter.Category)
 	}
 	if filter.Account != "" {
@@ -731,6 +736,8 @@ func ListTransactions(ctx context.Context, q DBTX, filter TransactionFilter) ([]
 	switch filter.Direction {
 	case "in":
 		where = append(where, "CAST(t.amount AS REAL) > 0")
+	case "spending":
+		where = append(where, "t.pending=0 AND t.category <> 'Transfer' COLLATE NOCASE AND CAST(t.amount AS REAL) < 0")
 	case "out":
 		where = append(where, "CAST(t.amount AS REAL) < 0")
 	}

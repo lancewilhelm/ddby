@@ -245,6 +245,7 @@ onMounted(loadRules)
                   <SelectItem :value="ALL">All transactions</SelectItem>
                   <SelectItem value="in">Money in</SelectItem>
                   <SelectItem value="out">Money out</SelectItem>
+                  <SelectItem value="spending">Posted spending</SelectItem>
                 </SelectContent>
               </Select>
             </div>

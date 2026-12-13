@@ -109,7 +109,7 @@ watch([from, to], async ([a, b], _, cleanup) => {
                 v-for="(cost, name) in m.categories"
                 :key="name"
                 class="flex justify-between gap-2 underline"
-                :to="{ name: 'transactions', query: { currency, month: m.month, category: name, direction: 'out' } }"
+                :to="{ name: 'transactions', query: { currency, month: m.month, category: name, direction: 'spending' } }"
                 ><span class="break-all">{{ name }}</span
                 >{{ money(cost, currency) }}</RouterLink
               >
