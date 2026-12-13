@@ -17,12 +17,15 @@ import (
 	"github.com/lancewilhelm/ddby/internal/integrations"
 	"github.com/lancewilhelm/ddby/internal/ledger"
 	"github.com/lancewilhelm/ddby/internal/simplefin"
+	"github.com/lancewilhelm/ddby/internal/tastytrade"
 )
 
 const maxJSONBodyBytes = 4096
 
 // Options configures the DDBY HTTP handler.
 type Options struct {
+	TastyFile      string
+	Tasty          tastytrade.Client
 	AI             integrations.AI
 	Interval       time.Duration
 	MCP            http.HandlerFunc
@@ -37,6 +40,8 @@ type Options struct {
 
 // Server serves the DDBY API and embedded Vue SPA.
 type Server struct {
+	tastyFile      string
+	tasty          tastytrade.Client
 	ai             integrations.AI
 	interval       time.Duration
 	db             *sql.DB
@@ -71,7 +76,7 @@ func New(opts Options) *Server {
 		}
 	}
 
-	s := &Server{ai: opts.AI, interval: opts.Interval,
+	s := &Server{tastyFile: opts.TastyFile, tasty: opts.Tasty, ai: opts.AI, interval: opts.Interval,
 		db:             opts.DB,
 		webFS:          opts.WebFS,
 		accessFile:     opts.AccessFile,
@@ -82,6 +87,7 @@ func New(opts Options) *Server {
 	}
 
 	mux := http.NewServeMux()
+	s.tastyRoutes(mux)
 	s.reports(mux)
 	s.planning(mux)
 	if opts.MCP != nil {
@@ -184,13 +190,16 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		s.writeInternalError(w, "read simplefin access", err)
 		return
 	}
+	broker, brokerErr := s.tasty.WithFile(s.tastyFile)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"revision":         snapshot,
-		"configured":       accessVal != "",
-		"accounts":         accounts,
-		"imports":          imports,
-		"transactionCount": count,
-		"netWorth":         ledger.CalculateNetWorth(accounts),
+		"tastytradeConfigError": brokerErr != nil,
+		"revision":              snapshot,
+		"tastytrade":            brokerErr == nil && broker.Configured(),
+		"configured":            accessVal != "",
+		"accounts":              accounts,
+		"imports":               imports,
+		"transactionCount":      count,
+		"netWorth":              ledger.CalculateNetWorth(accounts),
 	})
 }
 

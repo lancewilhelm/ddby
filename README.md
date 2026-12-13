@@ -4,7 +4,7 @@ A local-first personal finance dashboard. DDBY (dollar-dollar bills, y’all) re
 
 ## Docker and Unraid deployment
 
-DDBY publishes a minimal multi-architecture `FROM scratch` Docker image (`linux/amd64` and `linux/arm64`) to GitHub Container Registry at `ghcr.io/lancewilhelm/ddby`. The image contains the static Go binary (`/app/ddby`) with the embedded Vue 3 web app and CA certificates. All persistent data (the SQLite database and the SimpleFIN access file) lives under `/app/data`.
+DDBY publishes a minimal multi-architecture `FROM scratch` Docker image (`linux/amd64` and `linux/arm64`) to GitHub Container Registry at `ghcr.io/lancewilhelm/ddby`. The image contains the static Go binary (`/app/ddby`) with the embedded Vue 3 web app and CA certificates. All persistent data (the SQLite database and connection files) lives under `/app/data`.
 
 > **Access control:** DDBY has no built-in login and trusts clients on your LAN. Do not expose it directly to the public internet without placing it behind an authenticated reverse proxy or VPN such as Tailscale.
 
@@ -70,6 +70,10 @@ docker exec -it ddby /app/ddby claim
 Paste the setup token at the prompt and press Enter. The token stays hidden while you paste, and DDBY writes the access URL to `/app/data/simplefin-access` with owner-only permissions. For non-interactive setup, pass `SIMPLEFIN_SETUP_TOKEN` to `ddby claim`, or set `SIMPLEFIN_ACCESS_URL` as an environment variable on the container.
 
 **Migrating an existing local install:** Stop the container, copy your existing `data/ledger.sqlite` (plus `ledger.sqlite-wal` and `ledger.sqlite-shm` if present) and `.local/simplefin-access` into `/mnt/user/appdata/ddby/` (as `ledger.sqlite` and `simplefin-access`), check that the files are owned by the container user (`99:100` with `--user 99:100`, or `1001:1001` with the default user), and start the container again.
+
+### Connect tastytrade (optional)
+
+Use a personal read-only grant to sync Net Liq and cash available to withdraw. Open **Accounts → Connect tastytrade for Net Liq** and enter the client secret and refresh token. DDBY verifies and stores them on the server. Preview and match each account to a manual USD investment, then inspect its historical closes. See [tastytrade setup](docs/tastytrade.md) for setup, matching and troubleshooting.
 
 ### Permissions
 
@@ -162,7 +166,7 @@ In **Overview**, choose **Customize dashboard** to move, hide or show sections. 
 
 These features are off by default. Set environment variables on the server or container and restart it.
 
-- `SYNC_INTERVAL=6h` checks for a due sync at startup and once a minute. The minimum interval is one hour. Manual and scheduled sync attempts reset the timer. History requests do not. DDBY limits each ledger to 24 account requests in a rolling 24 hours, counting failures, redirects and chunks. Other apps using the same SimpleFIN account have separate usage. Leave room for retries and history imports.
+- `SYNC_INTERVAL=6h` checks for a due sync at startup and once a minute. The minimum interval is one hour. Manual and scheduled sync attempts reset the timer. History requests do not. DDBY limits each ledger to 24 SimpleFIN account requests in a rolling 24 hours, counting failures, redirects and chunks. Other apps using the same SimpleFIN account have separate usage. Leave room for retries and history imports.
 - **Sync activity** shows the 50 latest runs and when each imported account was last received during a sync. Recording begins after the upgrade. A partial run can save data. Check SimpleFIN Bridge for connection problems. The overview checks for changes once a minute while the tab is visible.
 - `DAILY_BACKUP_DIR=/app/data/daily` creates a verified SQLite backup on startup and checks hourly for a new UTC day. Use a dedicated writable directory that supports hard links. DDBY removes files named `ddby-YYYY-MM-DD.sqlite` older than the latest 14 calendar days in that directory. For protection against drive failure, mount a separate backup location.
 

@@ -28,7 +28,7 @@ onUnmounted(() => {
 <template>
   <section class="space-y-5 text-sm">
     <div>
-      <div class="kicker">SimpleFIN</div>
+      <div class="kicker">Connections</div>
       <h1 class="mt-1 text-[28px] font-bold tracking-tight">Sync activity</h1>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>

@@ -69,6 +69,7 @@ type Account struct {
 	SignMode         *string `json:"sign_mode"`
 	BalanceOverride  *string `json:"balance_override"`
 	Source           string  `json:"source"`
+	BrokerWarning    string  `json:"broker_warning,omitempty"`
 }
 
 // AccountSettingsInput is the payload for PUT /api/account-settings.
@@ -177,10 +178,11 @@ func ListAccounts(ctx context.Context, q DBTX) ([]Account, error) {
 		       COALESCE(s.account_type, 'unclassified') AS account_type,
 		       COALESCE(s.included, 1) AS included,
 		       s.sign_mode, s.balance_override,
-		       CASE WHEN m.account_key IS NULL THEN 'simplefin' ELSE 'manual' END AS source
+		       CASE WHEN t.account_key IS NOT NULL THEN 'tastytrade' WHEN m.account_key IS NULL THEN 'simplefin' ELSE 'manual' END AS source, COALESCE(t.warning,'')
 		FROM accounts a
 		LEFT JOIN account_settings s ON s.account_key = a.key
-		LEFT JOIN manual_accounts m ON m.account_key = a.key
+		LEFT JOIN tastytrade_links t ON t.account_key=a.key
+ LEFT JOIN manual_accounts m ON m.account_key = a.key
 		ORDER BY a.institution, a.name
 	`)
 	if err != nil {
@@ -199,7 +201,7 @@ func ListAccounts(ctx context.Context, q DBTX) ([]Account, error) {
 		)
 		if err := rows.Scan(
 			&acc.Key, &acc.Name, &acc.Institution, &acc.Currency, &acc.Balance, &avail, &acc.BalanceDate,
-			&acc.AccountType, &included, &signMode, &override, &acc.Source,
+			&acc.AccountType, &included, &signMode, &override, &acc.Source, &acc.BrokerWarning,
 		); err != nil {
 			return nil, err
 		}

@@ -30,11 +30,18 @@ func (s *Server) runImport(ctx context.Context, action string) (warnings []strin
 		return nil, 409, errors.New("An import is already in progress.")
 	}
 	defer s.syncing.Store(false)
-	access, e := s.accessURL()
-	if e != nil {
+	access, accessErr := s.accessURL()
+	var e error
+	var linked bool
+	if action != "history" {
+		if e = s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM tastytrade_links)").Scan(&linked); e != nil {
+			return nil, 500, errors.New("Could not check tastytrade links.")
+		}
+	}
+	if accessErr != nil && !linked {
 		return nil, 500, errors.New("Could not read SimpleFIN configuration.")
 	}
-	if access == "" {
+	if access == "" && !linked {
 		return nil, 400, errors.New("SimpleFIN is not configured. Connect SimpleFIN on Overview.")
 	}
 	var before int64
@@ -47,9 +54,11 @@ func (s *Server) runImport(ctx context.Context, action string) (warnings []strin
 	}
 	id, _ := res.LastInsertId()
 	client := limitedClient{s.db, s.httpClient}
-	if action == "history" {
+	if accessErr != nil {
+		err = errors.New("Could not read SimpleFIN configuration.")
+	} else if action == "history" {
 		warnings, err = simplefin.ImportOlder(ctx, s.db, client, access, 0)
-	} else {
+	} else if access != "" {
 		warnings, err = simplefin.SyncLatest(ctx, s.db, client, access, 0)
 	}
 	state, detail := "complete", ""
@@ -67,6 +76,34 @@ func (s *Server) runImport(ctx context.Context, action string) (warnings []strin
 		if errors.Is(err, simplefin.ErrBudget) {
 			detail = err.Error()
 			status = 429
+		}
+	}
+	if linked {
+		simpleFailed := err != nil
+		broker, configErr := s.tasty.WithFile(s.tastyFile)
+		brokerWarnings, brokerErr := broker.Refresh(ctx, s.db, nil)
+		if configErr != nil {
+			brokerWarnings = []string{tastyConfigError}
+		}
+		if brokerErr != nil {
+			brokerWarnings = []string{"Could not save tastytrade balances. Try syncing again."}
+		}
+		if len(brokerWarnings) > 0 {
+			state, detail = "partial", "Check tastytrade balances and history in Accounts."
+			warnings = append(warnings, brokerWarnings...)
+		}
+		if err != nil {
+			state, detail = "partial", "SimpleFIN failed. Check each connection in Accounts."
+			warnings = append(warnings, err.Error())
+			err = nil
+			status = 200
+		}
+		if (access == "" || simpleFailed) && len(brokerWarnings) > 0 {
+			var saved bool
+			if checkErr := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM net_worth_snapshots WHERE id>?)", before).Scan(&saved); checkErr == nil && !saved {
+				state, detail = "failed", "No balances updated. Check the linked accounts and credentials."
+				status, err = 502, errors.New(detail)
+			}
 		}
 	}
 	if _, e = s.db.Exec("UPDATE sync_runs SET finished=?,status=?,detail=? WHERE id=?", time.Now().Unix(), state, detail, id); e != nil {

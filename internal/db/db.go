@@ -25,6 +25,15 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS manual_accounts (
 	account_key TEXT PRIMARY KEY REFERENCES accounts(key)
 );
+CREATE TABLE IF NOT EXISTS tastytrade_links (
+ account_key TEXT PRIMARY KEY REFERENCES accounts(key),
+ broker_id TEXT NOT NULL UNIQUE,
+ warning TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS tastytrade_history (
+ broker_id TEXT NOT NULL, stamp INTEGER NOT NULL, closing TEXT NOT NULL,
+ PRIMARY KEY(broker_id,stamp)
+);
 CREATE TABLE IF NOT EXISTS account_settings (
 	account_key TEXT PRIMARY KEY REFERENCES accounts(key),
 	account_type TEXT NOT NULL DEFAULT 'unclassified',

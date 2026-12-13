@@ -24,6 +24,7 @@ import (
 	"github.com/lancewilhelm/ddby/internal/integrations"
 	"github.com/lancewilhelm/ddby/internal/ledger"
 	"github.com/lancewilhelm/ddby/internal/simplefin"
+	"github.com/lancewilhelm/ddby/internal/tastytrade"
 	"golang.org/x/term"
 )
 
@@ -168,7 +169,9 @@ func runServer(cfg config.Config) error {
 		return err
 	}
 	handler := httpapi.New(httpapi.Options{
-		AI: integrations.AIConfig(), MCP: remote, Interval: interval,
+		TastyFile: filepath.Join(filepath.Dir(cfg.SimpleFINAccessFile), "tastytrade-access"),
+		Tasty:     tastytrade.Client{Secret: strings.TrimSpace(os.Getenv("TASTYTRADE_CLIENT_SECRET")), RefreshToken: strings.TrimSpace(os.Getenv("TASTYTRADE_REFRESH_TOKEN"))},
+		AI:        integrations.AIConfig(), MCP: remote, Interval: interval,
 		DB:         sqlDB,
 		WebFS:      webFS,
 		AccessFile: cfg.SimpleFINAccessFile,
