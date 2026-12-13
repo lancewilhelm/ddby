@@ -160,7 +160,7 @@ Successful deliveries are recorded by channel and period in SQLite. Failed chann
 
 ### Dashboard and mobile installation
 
-In **Overview**, choose **Customize dashboard** to move, hide or show sections. Preferences stay in this browser. On a phone, open the menu for Review, Planning and Sync activity. Install the app from the browser's install menu or Add to Home Screen over HTTPS or localhost. The offline screen lets you retry when the server becomes reachable. The service worker does not cache ledger responses.
+In **Overview**, choose **Customize dashboard** to drag sections by their handles, move them with the arrows or hide them. Expand **Arrange balance cards** to reorder net worth, assets and liabilities within the balances section. **Reset layout** restores the original order and shows all sections. Preferences stay in this browser. On a phone, open the menu for Review, Planning and Sync activity. Install the app from the browser's install menu or Add to Home Screen over HTTPS or localhost. The offline screen lets you retry when the server becomes reachable. The service worker does not cache ledger responses.
 
 ## Scheduling and backups
 
@@ -265,7 +265,7 @@ For the single binary, open http://127.0.0.1:3001. Environment variables can als
 
 **Spend by category** ranks posted expenses across all accounts. Select a category to see its transactions. **Spending** compares cumulative totals by UTC day. Both cards start with the latest month of posted activity and keep currencies separate. Use **Customize dashboard** to hide or move either card.
 
-For a month in progress, the two amounts above the chart cover the same number of days. The comparison line continues through the rest of the earlier month when available. Completed months use their full totals. Missing imports can affect comparisons. Pending charges, transfers and positive amounts are excluded, just as in Insights.
+For a month in progress, the two amounts above the chart cover the same number of days. The comparison line continues through the rest of the earlier month when available. Completed months use their full totals. When a month starts late in your imported history, the lines align by elapsed days from each available start date. Check the dates above each line. DDBY omits the difference until both months start on day one. Use **Import previous month** to request earlier transactions if available. Pending charges, transfers and positive amounts are excluded, just as in Insights.
 
 ## Manage accounts and net worth
 

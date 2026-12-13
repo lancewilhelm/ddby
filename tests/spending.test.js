@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { series, comparisonDay, previousMonth } from '../src/spending.js'
+import { series, comparisonDay, previousMonth, plotSeries } from '../src/spending.js'
 
 const now = Date.parse('2026-12-13T12:00Z')
 const imports = [{ start: Date.parse('2024-02-01') / 1000, end: now / 1000 }]
@@ -28,4 +28,22 @@ test('partial imports do not imply a full month of data', () => {
   assert.equal(incomplete.partial, true)
   assert.equal(comparisonDay(sample('2026-12'), incomplete), null)
   assert.equal(comparisonDay(sample('2026-12'), null), null)
+})
+
+test('December 1–11 overlaps November 13–30 without creating zero-spend dates', () => {
+  const ranges = [{ start: Date.parse('2026-11-13') / 1000, end: Date.parse('2026-12-12') / 1000 }]
+  const dec = series({ month: '2026-12', dailySpending: { 11: '100' } }, ranges, now)
+  const nov = series({ month: '2026-11', dailySpending: { 13: '10', 23: '20', 30: '5' } }, ranges, now)
+  assert.equal(comparisonDay(dec, nov), null)
+  const a = plotSeries(dec, true)
+  const b = plotSeries(nov, true)
+  assert.equal(a.first, b.first)
+  assert.equal(b.last, 18)
+  assert.equal(b.values[a.last].toString(), '30')
+  assert.equal(a.last + b.offset, 23)
+  assert.equal(nov.first, 13)
+  ranges.push({ start: Date.parse('2026-10-13') / 1000, end: Date.parse('2026-11-14') / 1000 })
+  const restored = series({ month: '2026-11', dailySpending: { 3: '10', 13: '20' } }, ranges, now)
+  assert.deepEqual(comparisonDay(dec, restored), [11, 11])
+  assert.equal(plotSeries(restored, false).values[11].toString(), '10')
 })

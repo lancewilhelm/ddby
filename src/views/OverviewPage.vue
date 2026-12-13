@@ -1,4 +1,5 @@
 <script setup>
+import DashboardOrder from '../components/DashboardOrder.vue'
 import BrokerBalance from '../components/BrokerBalance.vue'
 import { computed, ref, watch } from 'vue'
 import { ArrowDownToLine, ArrowLeft, CalendarDays, ChevronDown, CreditCard, Landmark, RefreshCw, TriangleAlert, WalletCards } from '@lucide/vue'
@@ -15,22 +16,32 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 
 const names = { totals:'Balances', chart:'Net worth chart', categories:'Spend by category', spending:'Spending', accounts:'Account list', history:'Import history' }
-const editing=ref(false)
-const layout=ref(Object.keys(names))
-const hidden=ref([])
-try{
- const stored=JSON.parse(localStorage.getItem('ddby-layout'))
- if(stored && Array.isArray(stored.order) && Array.isArray(stored.hidden)){
- layout.value=[...new Set([...stored.order.filter(k=>Object.hasOwn(names,k)),...Object.keys(names)])]
- hidden.value=stored.hidden
- }
-}catch{}
-watch([layout,hidden],()=>{
- try{localStorage.setItem('ddby-layout',JSON.stringify({order:layout.value,hidden:hidden.value}))}catch{}
-},{deep:true})
-function move(i,delta){
- const [widget]=layout.value.splice(i,1)
- layout.value.splice(i+delta,0,widget)
+const balanceNames = { net:'Tracked net worth', assets:'Assets & credits', liabilities:'Liabilities' }
+const editing = ref(false)
+const layout = ref(Object.keys(names))
+const balanceOrder = ref(Object.keys(balanceNames))
+const hidden = ref([])
+const saveFailed = ref(false)
+function restore(order, labels) {
+  const saved = Array.isArray(order) ? order.filter(k => typeof k === 'string' && Object.hasOwn(labels, k)) : []
+  return [...new Set([...saved, ...Object.keys(labels)])]
+}
+try {
+  const stored = JSON.parse(localStorage.getItem('ddby-layout'))
+  layout.value = restore(stored?.order, names)
+  balanceOrder.value = restore(stored?.balances, balanceNames)
+  if (Array.isArray(stored?.hidden)) hidden.value = stored.hidden.filter(k => Object.hasOwn(names, k))
+} catch {}
+watch([layout, hidden, balanceOrder], () => {
+  try {
+    localStorage.setItem('ddby-layout', JSON.stringify({order:layout.value, hidden:hidden.value, balances:balanceOrder.value}))
+    saveFailed.value = false
+  } catch { saveFailed.value = true }
+})
+function resetLayout() {
+  layout.value = Object.keys(names)
+  balanceOrder.value = Object.keys(balanceNames)
+  hidden.value = []
 }
 const props = defineProps({ overview: { type: Object, required: true }, loading: Boolean, busy: String, connect: { type: Function, required: true } })
 defineEmits(['sync', 'history'])
@@ -59,10 +70,12 @@ const latestSync = computed(() => { const syncs = imports.value.filter(item => i
 const netWorth = computed(() => props.overview.netWorth)
 const visibleAccounts = computed(() => props.overview.accounts.filter(account => account.included))
 const debtAmount = value => value.startsWith('-') ? value.slice(1) : value
-const stats = computed(() => [
-  { label: 'Assets & credits', note: 'Positive contributions', icon: Landmark, tone: 'bg-violet-soft text-violet-ink', bar: 'bg-violet', value: group => money(group.assets, group.currency) },
-  { label: 'Liabilities', note: 'Negative contributions', icon: ArrowDownToLine, tone: 'bg-pink text-pink-ink', bar: 'bg-pink-ink/60', value: group => money(debtAmount(group.liabilities), group.currency) },
-])
+const stats = {
+  net: {id:'net'},
+  assets: { id: 'assets', label: balanceNames.assets, note: 'Positive contributions', icon: Landmark, tone: 'bg-violet-soft text-violet-ink', bar: 'bg-violet', value: group => money(group.assets, group.currency) },
+  liabilities: { id: 'liabilities', label: balanceNames.liabilities, note: 'Negative contributions', icon: ArrowDownToLine, tone: 'bg-pink text-pink-ink', bar: 'bg-pink-ink/60', value: group => money(debtAmount(group.liabilities), group.currency) },
+}
+const orderedStats = computed(() => balanceOrder.value.map(id => stats[id]))
 </script>
 
 <template>
@@ -80,20 +93,29 @@ const stats = computed(() => [
       </Button>
     </div>
 
-    <div class="flex justify-end"><Button size="sm" variant="outline" @click="editing=!editing">{{editing?'Done editing':'Customize dashboard'}}</Button></div>
-    <Card v-if="editing" class="gap-3 p-4">
-      <p class="text-sm">Arrange or hide sections on this device.</p>
-      <div v-for="(widget,i) in layout" :key="widget" class="flex flex-wrap items-center gap-2">
-        <strong class="mr-auto text-sm">{{names[widget]}}</strong>
-        <Button variant="outline" size="sm" :aria-label="'Move '+names[widget]+' up'" :disabled="i===0" @click="move(i,-1)">↑</Button>
-        <Button variant="outline" size="sm" :aria-label="'Move '+names[widget]+' down'" :disabled="i===layout.length-1" @click="move(i,1)">↓</Button>
-        <Button variant="ghost" size="sm" @click="hidden=hidden.includes(widget)?hidden.filter(w=>w!==widget):[...hidden,widget]">{{hidden.includes(widget)?'Show':'Hide'}}</Button>
+    <div class="flex justify-end">
+      <Button size="sm" variant="outline" :aria-expanded="editing" @click="editing=!editing">{{editing?'Done editing':'Customize dashboard'}}</Button>
+    </div>
+    <Card v-if="editing" class="gap-3 p-3 sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-heading font-bold">Dashboard order</h2>
+        <Button variant="link" size="sm" @click="resetLayout">Reset layout</Button>
       </div>
+      <p class="text-sm text-muted-foreground">Drag a handle or use the arrows. Changes save on this device.</p>
+      <DashboardOrder v-model:order="layout" v-model:hidden="hidden" :names="names" label="Dashboard sections" />
+      <details v-if="!hidden.includes('totals')" class="border-t pt-3">
+        <summary class="mb-2 cursor-pointer text-sm font-bold">Arrange balance cards</summary>
+        <DashboardOrder v-model:order="balanceOrder" :names="balanceNames" label="Balance cards" />
+      </details>
+      <p v-if="saveFailed" role="alert" class="text-sm text-destructive">Your browser could not save this layout. Changes will last until you reload.</p>
+      <Button class="self-end" size="sm" @click="editing=false">Done</Button>
     </Card>
     <template v-for="widget in layout.filter(w=>!hidden.includes(w))" :key="widget">
     <template v-if="widget==='totals'">
-    <div class="grid grid-cols-2 gap-3.5 lg:grid-cols-[1.5fr_1fr_1fr]">
-      <Card class="relative col-span-2 gap-0 overflow-hidden border-[#201d2b] bg-lime py-0 text-[#201d2b] shadow-[4px_4px_0_#201d2b] lg:col-span-1 dark:shadow-[4px_4px_0_var(--primary-shadow)]">
+    <div class="grid grid-cols-2 gap-3.5 lg:grid-cols-[var(--balance-columns)]"
+      :style="{ '--balance-columns': balanceOrder.map(id => id === 'net' ? 'minmax(0,1.5fr)' : 'minmax(0,1fr)').join(' ') }">
+      <template v-for="stat in orderedStats" :key="stat.id">
+      <Card v-if="stat.id==='net'" class="relative col-span-2 gap-0 overflow-hidden border-[#201d2b] bg-lime py-0 text-[#201d2b] shadow-[4px_4px_0_#201d2b] lg:col-span-1 dark:shadow-[4px_4px_0_var(--primary-shadow)]">
         <CardContent class="relative z-[1] flex min-h-44 flex-col p-5">
           <div class="flex items-center justify-between font-mono text-[10px] font-medium tracking-[0.08em] text-[#4b5530] uppercase">
             <span>Tracked net worth</span>
@@ -108,7 +130,7 @@ const stats = computed(() => [
         <div class="pointer-events-none absolute right-7 -bottom-6 -rotate-12 font-heading text-[98px] font-bold tracking-[-0.18em] text-[#201d2b]/8" aria-hidden="true">$$</div>
       </Card>
 
-      <Card v-for="stat in stats" :key="stat.label" class="relative col-span-2 gap-0 overflow-hidden py-0 sm:col-span-1">
+      <Card v-else class="relative col-span-2 gap-0 overflow-hidden py-0 sm:col-span-1" :class="{'sm:col-span-2 lg:col-span-1': balanceOrder[1]==='net'}">
         <CardContent class="flex min-h-44 flex-col p-5">
           <div class="flex items-center justify-between font-mono text-[10px] font-medium tracking-[0.08em] text-muted-foreground uppercase">
             <span>{{ stat.label }}</span>
@@ -122,6 +144,7 @@ const stats = computed(() => [
         </CardContent>
         <div :class="['absolute bottom-0 left-5 h-1 w-10 rounded-t', stat.bar]" />
       </Card>
+      </template>
     </div>
 
     <Alert v-if="netWorth.unclassified || netWorth.invalid" variant="warning">
@@ -145,7 +168,8 @@ const stats = computed(() => [
     <NetWorthChart v-if="widget==='chart'" :revision="overview" />
 
     <SpendingCard v-if="widget==='categories' || widget==='spending'" :categories="widget==='categories'"
-      :months="months" :imports="imports" :error="spendingError" />
+      :months="months" :imports="imports" :error="spendingError"
+      :can-import="!!oldest && overview.configured" :busy="busy" @history="$emit('history')" />
 
     <!-- Accounts -->
     <section v-if="widget==='accounts'" class="space-y-4 pt-4">

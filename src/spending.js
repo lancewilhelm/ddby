@@ -41,3 +41,18 @@ export function comparisonDay(a, b) {
   const day = Math.min(a.last, b.last)
   return [day, day]
 }
+
+// A late start means we cannot compare calendar dates. Use elapsed days
+// since each import began, keeping the original dates for labels.
+export function plotSeries(data, elapsed) {
+  if (!data) return null
+  const offset = elapsed ? data.first - 1 : 0
+  return {
+    ...data,
+    first: data.first - offset,
+    last: data.last - offset,
+    length: elapsed ? data.last - offset : data.length,
+    values: data.values.slice(offset),
+    offset,
+  }
+}

@@ -1,16 +1,28 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { Button } from '@/components/ui/button'
 import { money } from '../format.js'
-import { comparisonDay, monthName, previousMonth, series } from '../spending.js'
+import { comparisonDay, monthName, previousMonth, series, plotSeries } from '../spending.js'
 
-const props = defineProps({ row: Object, rows: Array, imports: Array })
-defineEmits(['select'])
+const props = defineProps({ row: Object, rows: Array, imports: Array, canImport: Boolean, busy: String })
+defineEmits(['select', 'history'])
 const compare = ref('')
 const cursor = ref(null)
 const previous = computed(() => previousMonth(props.row.month))
 const other = computed(() => props.rows.find((m) => m.month === (compare.value || previous.value)))
-const main = computed(() => series(props.row, props.imports))
-const prior = computed(() => other.value && series(other.value, props.imports))
+const currentRange = computed(() => series(props.row, props.imports))
+const previousRange = computed(() => other.value && series(other.value, props.imports))
+const elapsed = computed(
+  () => !!previousRange.value && (currentRange.value.first > 1 || previousRange.value.first > 1),
+)
+const main = computed(() => plotSeries(currentRange.value, elapsed.value))
+const prior = computed(() => plotSeries(previousRange.value, elapsed.value))
+function label(row, data) {
+  const name = new Date(row.month + '-01T00:00Z').toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })
+  const start = data.offset + 1
+  const end = data.offset + Math.min(cursor.value ?? data.last, data.last)
+  return name + ' ' + start + (end > start ? '–' + end : '')
+}
 watch(
   () => [props.row.month, props.row.currency],
   () => {
@@ -24,7 +36,7 @@ const days = computed(() => Math.max(main.value.length, prior.value?.length ?? 0
 const maxDay = computed(() => Math.max(main.value.last, prior.value?.last ?? 0))
 const format = (value) => money(value, props.row.currency)
 const shown = (data, day) => (data && day >= data.first && day <= data.last ? data.values[day] : null)
-const comparison = computed(() => comparisonDay(main.value, prior.value))
+const comparison = computed(() => comparisonDay(currentRange.value, previousRange.value))
 const selected = computed(() => cursor.value ?? comparison.value?.[0] ?? main.value.last)
 const primaryTotal = computed(() => shown(main.value, selected.value))
 const otherTotal = computed(() => shown(prior.value, cursor.value ?? comparison.value?.[1] ?? prior.value?.last))
@@ -74,6 +86,7 @@ const valueText = computed(() =>
         <option v-for="m in rows" :key="m.month" :value="m.month">{{ monthName(m.month) }}</option>
       </select>
       <div class="grid gap-1 sm:text-right">
+        <span v-if="elapsed" class="text-xs text-muted-foreground">{{ label(row, main) }}</span>
         <strong>{{ primaryTotal ? format(primaryTotal) : 'No data' }}</strong>
         <span v-if="delta" :class="delta.gt(0) ? 'text-destructive' : 'text-positive'">
           {{ delta.gt(0) ? '+' : '' }}{{ format(delta) }}
@@ -95,7 +108,10 @@ const valueText = computed(() =>
           {{ monthName(m.month) }}
         </option>
       </select>
-      <strong>{{ otherTotal ? format(otherTotal) : 'No data' }}</strong>
+      <div class="grid gap-1 sm:text-right">
+        <span v-if="elapsed" class="text-xs text-muted-foreground">{{ label(other, prior) }}</span>
+        <strong>{{ otherTotal ? format(otherTotal) : 'No data' }}</strong>
+      </div>
     </div>
   </div>
   <div class="flex items-center gap-2 py-1">
@@ -182,14 +198,19 @@ const valueText = computed(() =>
       <span v-for="i in 5" :key="i" class="leading-none">{{ tick.format((scale * (5 - i)) / 4) }}</span>
     </div>
   </div>
-  <p class="min-h-4 text-xs text-muted-foreground">
+  <div v-if="elapsed" class="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+    <p class="min-w-48 flex-1">
+      Partial history. Both lines start on the first available day of each month.
+      <template v-if="canImport">Import earlier transactions to compare the same calendar days.</template>
+    </p>
+    <Button v-if="canImport" variant="outline" size="sm" :disabled="!!busy" @click="$emit('history')">
+      {{ busy === 'history' ? 'Importing…' : 'Import previous month' }}
+    </Button>
+  </div>
+  <p v-else class="min-h-4 text-xs text-muted-foreground">
     <template v-if="cursor !== null">Cumulative spending through day {{ cursor }}</template>
     <template v-else-if="!prior"
       >No posted activity for {{ monthName(previous) }}. Select another month to compare.</template
-    >
-    <template v-else-if="!comparison"
-      >Partial imports · {{ monthName(row.month) }} days {{ main.first }}–{{ main.last }},
-      {{ monthName(other.month) }} days {{ prior.first }}–{{ prior.last }}.</template
     >
     <template v-else
       >Spending
