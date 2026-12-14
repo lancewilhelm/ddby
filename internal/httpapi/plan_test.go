@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"encoding/json"
-	"github.com/lancewilhelm/ddby/internal/integrations"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -10,6 +9,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
+	"github.com/lancewilhelm/ddby/internal/integrations"
 )
 
 func TestPlanBrowserIsolation(t *testing.T) {
@@ -127,5 +129,56 @@ func TestManualPlanCallback(t *testing.T) {
 	call("cancel", "", 200)
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("pending sign-in remained after cancel")
+	}
+}
+
+func TestChatGPTHostURN(t *testing.T) {
+	for _, legacy := range []bool{false, true} {
+		name := "fresh"
+		if legacy {
+			name = "upgrade"
+		}
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "chatgpt", "host")
+			opts := Options{AIFile: filepath.Join(dir, "ai.json")}
+			expected := ""
+			if legacy {
+				id := uuid.New()
+				if err := writePrivateJSON(path, id.String()); err != nil {
+					t.Fatal(err)
+				}
+				expected = id.URN()
+			}
+			for range 2 {
+				r := httptest.NewRequest("POST", "https://ddby.home/api/settings/chatgpt/start", strings.NewReader("{}"))
+				r.Header.Set("Origin", "https://ddby.home")
+				r.Header.Set("X-DDBY-Browser", strings.Repeat("a", 64))
+				w := httptest.NewRecorder()
+				New(opts).ServeHTTP(w, r)
+				var start struct{ URL string }
+				if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &start) != nil {
+					t.Fatal("start failed")
+				}
+				u, err := url.Parse(start.URL)
+				if err != nil {
+					t.Fatal("invalid authorization URL")
+				}
+				host := u.Query().Get("ext_agent_host_id")
+				id, err := uuid.Parse(host)
+				if err != nil || id.Version() != 4 || host != id.URN() {
+					t.Fatal("ext_agent_host_id must be a UUIDv4 URN")
+				}
+				if expected != "" && host != expected {
+					t.Fatal("host changed across upgrade or restart")
+				}
+				expected = host
+				raw, err := os.ReadFile(path)
+				var saved string
+				if err != nil || json.Unmarshal(raw, &saved) != nil || saved != host {
+					t.Fatal("host URN was not persisted")
+				}
+			}
+		})
 	}
 }

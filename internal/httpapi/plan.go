@@ -65,15 +65,23 @@ func (s *Server) hostID() (string, error) {
 	path := filepath.Join(filepath.Dir(s.aiFile), "chatgpt", "host")
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		id := uuid.NewString()
+		id := uuid.New().URN()
 		return id, writePrivateJSON(path, id)
 	}
 	if err != nil {
 		return "", err
 	}
 	var id string
-	if json.Unmarshal(raw, &id) != nil || uuid.Validate(id) != nil {
+	if json.Unmarshal(raw, &id) != nil {
 		return "", errors.New("invalid host ID")
+	}
+	host, err := uuid.Parse(id)
+	if err != nil || host.Version() != 4 {
+		return "", errors.New("invalid host ID")
+	}
+	// Earlier versions stored a bare UUID. Preserve the installation's identity.
+	if urn := host.URN(); id != urn {
+		return urn, writePrivateJSON(path, urn)
 	}
 	return id, nil
 }
