@@ -96,11 +96,14 @@ In **Transactions**, select the category under a description to edit a posted tr
 
 1. A manual category applies to one account and transaction ID. Choose **Use automatic category** to remove it. Pending charges can disappear or change IDs, so you can only set merchant rules for them.
 2. Rules match literal text anywhere in a description, ignoring ASCII case. The longest phrase wins. Equal lengths use alphabetical order under SQLite NOCASE. For example, “Market Cafe” can match Dining while “Market” matches Groceries. A rule change applies immediately to historical and future rows.
-3. DDBY also identifies matching transfers between accounts. Everything else remains **Uncategorized**. The label shows the source. Select it to see the matching phrase.
+3. DDBY identifies paired transfers and preserves splits. For other posted transactions, you can enable **Settings → Categorize new transactions on sync**. The setting starts off and applies to everyone using the ledger.
+4. When enabled, sync and history imports apply high-confidence local matches to newly posted rows. They leave previously imported transactions alone. These matches appear as **Automatic**. Turning the setting off stops future matches and keeps previously assigned categories. No model calls run during sync.
+
+The 18 standard categories are Financial, Entertainment, Dining & Drinks, Groceries, Shopping, Gifts & Donations, Pets, Transportation, Family & Kids, Services, Education, Housing, Income, Transfers, Health & Wellness, Other, Bills & Utilities and Travel. You can still enter custom names.
 
 Use **Export CSV** to download all transactions that match the current filters across all pages. The history export on **Insights** includes every recorded snapshot and its totals by currency. Spreadsheet-sensitive text may have a leading apostrophe.
 
-**Insights** groups posted activity by UTC month and currency across all imported accounts, including those excluded from net worth. Income includes all inflows, including refunds. Spending includes all outflows. Savings is the difference. Mark both sides of transfers and card payments as **Transfer** to omit them from cash flow and recurring expenses. Expand a month to inspect spending by category. Missing months are omitted. Partial imports can skew these figures.
+**Insights** groups posted activity by UTC month and currency across all imported accounts, including those excluded from net worth. Income includes all inflows, including refunds. Spending includes all outflows. Savings is the difference. Mark both sides of transfers and card payments as **Transfers** (or the earlier **Transfer**) to omit them from cash flow and recurring expenses. Expand a month to inspect spending by category. Missing months are omitted. Partial imports can skew these figures.
 
 Possible recurring expenses require three consecutive debits with the same account, currency and normalized merchant. At least two adjacent amounts must match. Both gaps must fit the same range in days, either 6–8, 13–15, 26–35, 80–100 or 350–380. This can miss variable bills and can include old subscriptions. Check the last payment date.
 
@@ -118,7 +121,10 @@ Select a posted transaction's category and choose **Split transaction**. Enter p
 
 ### Review
 
-- **Inbox** lists posted, uncategorized transactions. If all manual choices for the same normalized merchant agree, DDBY suggests that category locally. Review the description before approving a choice or creating a rule. A rule matches the original text across accounts.
+- **Inbox** includes past and new uncategorized transactions. DDBY compares approved categories for the same normalized merchant, currency and payment direction. One or two consistent choices give medium confidence. Three or more give high confidence. Conflicting choices leave the suggestion blank. Automatic assignments never count as approvals. Transfer-like payments and Other stay out of automatic approval.
+- **AI suggest all** groups matching results by merchant and sends up to 12 distinct names per request to your selected provider. The confirmation shows the request count. API charges or plan limits may apply. The model estimates high, medium or low confidence. These labels are not measured probabilities. Leaving Review discards unsaved suggestions.
+- **Approve high confidence** saves up to 5,000 matching Inbox suggestions, including rows below **Show more**. Filter by month, merchant, account or category first to narrow the selection. Edited rows and rule drafts require individual confirmation.
+- **Audit** lists posted manual, rule and automatic categories. Filter to automatic assignments or use AI to compare past choices and select **Proposed changes**. Confirm corrections individually. Confirming a rule match sets an override for that transaction only. Review splits and paired transfers in **Transactions**.
 - **Alerts** highlights possible duplicates within 24 hours, changes from two equal recurring prices and charges of at least twice the median of the previous 3–9 payments at a merchant on the same account. These are leads to check. DDBY never deletes or reverses a flagged payment.
 - **Briefings** compares the last completed UTC week or month with the preceding period where available. Weeks start on Monday. A missing or incomplete import can change the interpretation.
 - **Ask DDBY** looks up cash flow and category totals locally for “this month”, “last month”, “last week”, a named month like “November 2026” or a month like “2026-11”. Optional model interpretation supports broader questions about recent cash flow.
@@ -164,7 +170,7 @@ For a custom endpoint, set the following variables and restart DDBY. Any nonempt
 
 The model server must be running and reachable from DDBY. Inside Docker, loopback points to the DDBY container. Use the model service's private network address instead. Use trusted providers and protect the dashboard. Anyone with dashboard access can request model calls, which may incur charges.
 
-**Suggest** sends the normalized merchant text, which can still contain sensitive bank text, and a fixed list of categories. The model cannot write to the ledger. **Include an AI interpretation** sends the question, the weekly summary and up to 12 monthly reports including category names and totals. It excludes raw transactions, account credentials and balances. Check generated text against the recorded figures. The local lookup works with AI disabled.
+**AI suggest** sends the normalized merchant text, which can still contain sensitive bank text, and a fixed list of categories. The model cannot write to the ledger. **Include an AI interpretation** sends the question, the weekly summary and up to 12 monthly reports including category names and totals. It excludes raw transactions, account credentials and balances. Check generated text against the recorded figures. The local lookup works with AI disabled.
 
 ### Optional notifications
 

@@ -36,18 +36,11 @@ const currency = ref(query.currency || '')
 const month = ref(query.month || '')
 const category = ref(query.category || '')
 const rules = ref([])
+const standard = ref([])
 const categories = computed(() =>
   [
     ...new Set([
-      'Groceries',
-      'Dining',
-      'Shopping',
-      'Transport',
-      'Subscriptions',
-      'Housing',
-      'Utilities',
-      'Income',
-      'Transfer',
+      ...standard.value,
       ...rules.value.map((r) => r.category),
       ...transactions.value.map((t) => t.category),
     ]),
@@ -98,6 +91,7 @@ async function loadTransactions(signal) {
     const result = await response.json()
     if (!response.ok) throw new Error(result.error || 'Something went wrong.')
     if (!signal.aborted) {
+      standard.value = result.categories
       transactions.value = result.transactions
       count.value = result.count
     }
@@ -168,7 +162,7 @@ onMounted(loadRules)
       <details class="min-w-0 flex-1">
         <summary class="cursor-pointer font-bold">Merchant rules ({{ rules.length }})</summary>
         <p class="my-3 text-muted-foreground">
-          Manual choices win. Otherwise the longest matching phrase wins. Use Transfer to exclude a payment from cash flow.
+          Manual choices win. Otherwise the longest matching phrase wins. Use Transfers to exclude a payment from cash flow.
         </p>
         <form
           class="grid gap-2 lg:grid-cols-[1fr_1fr_auto]"

@@ -20,6 +20,24 @@ const tastyOpen = ref(false)
 const ai = computed(() => settings.value?.ai)
 const editing = ref(false)
 const saving = ref(false)
+const changingAuto = ref(false)
+async function toggleAuto() {
+  changingAuto.value = true
+  try {
+    settings.value.autoCategorize = await read(
+      'settings/categorization',
+      { enabled: !settings.value.autoCategorize },
+      'PUT',
+    )
+    toast.success(
+      settings.value.autoCategorize ? 'Automatic categorization enabled.' : 'Automatic categorization disabled.',
+    )
+  } catch (e) {
+    toast.error(e.message)
+  } finally {
+    changingAuto.value = false
+  }
+}
 const provider = ref('ollama')
 const model = ref('')
 const key = ref('')
@@ -238,6 +256,24 @@ async function save(remove = false) {
           <Button variant="ghost" size="sm" :disabled="saving" @click="save(true)">Turn off shared AI</Button>
         </div>
         <p v-else-if="ai" class="text-muted-foreground">Shared AI is off. Local calculations still work.</p>
+      </section>
+      <section v-if="settings" class="grid gap-2 p-4 sm:p-6">
+        <label class="flex items-center justify-between gap-3 font-heading text-base font-bold">
+          Categorize new transactions on sync
+          <input
+            type="checkbox"
+            class="size-5 shrink-0 accent-violet"
+            :checked="settings.autoCategorize"
+            :disabled="changingAuto"
+            @change="toggleAuto"
+          />
+        </label>
+        <p class="text-xs leading-relaxed text-muted-foreground">
+          Applies to everyone. New posted transactions, including history imports, use a category when at least
+          three past approvals agree for that merchant, direction and currency. Manual choices, rules, splits and
+          paired transfers take priority. No AI calls are made during sync.
+          <RouterLink class="underline" to="/review">Review transactions</RouterLink>
+        </p>
       </section>
       <div v-if="settings" class="flex flex-wrap items-center gap-3 p-4 sm:p-6">
         <span class="grid size-10 place-items-center rounded-lg bg-violet-soft text-violet-ink"

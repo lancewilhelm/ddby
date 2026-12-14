@@ -289,6 +289,7 @@ func (s *Server) handleTransactions(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"transactions": rows,
+		"categories":   ledger.StandardCategories,
 		"count":        count,
 		"offset":       clampedOffset,
 	})
@@ -328,7 +329,11 @@ func (s *Server) writeInternalError(w http.ResponseWriter, msg string, err error
 }
 
 func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
+	return decodeLimitedBody(w, r, dst, maxJSONBodyBytes)
+}
+
+func decodeLimitedBody(w http.ResponseWriter, r *http.Request, dst any, limit int64) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	dec := json.NewDecoder(r.Body)
 	if err := dec.Decode(dst); err != nil {
 		if errors.Is(err, io.EOF) {

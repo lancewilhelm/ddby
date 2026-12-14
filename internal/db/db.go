@@ -100,21 +100,37 @@ CREATE TABLE IF NOT EXISTS targets (
  PRIMARY KEY(kind,name,currency)
 );
 CREATE TABLE IF NOT EXISTS deliveries (period TEXT, channel TEXT, PRIMARY KEY(period,channel));
+CREATE TABLE IF NOT EXISTS category_preferences (
+ id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS automatic_categories (
+ account_key TEXT, id TEXT, category TEXT NOT NULL, approvals INTEGER NOT NULL,
+ PRIMARY KEY(account_key,id),
+ FOREIGN KEY(account_key,id) REFERENCES transactions(account_key,id) ON DELETE CASCADE
+);
+CREATE TRIGGER IF NOT EXISTS clear_automatic_category AFTER INSERT ON category_overrides BEGIN
+ DELETE FROM automatic_categories WHERE account_key=new.account_key AND id=new.id;
+END;
+CREATE TRIGGER IF NOT EXISTS invalidate_automatic_category AFTER UPDATE OF description,amount ON transactions
+ WHEN old.description<>new.description OR old.amount<>new.amount BEGIN
+ DELETE FROM automatic_categories WHERE account_key=new.account_key AND id=new.id;
+END;
 CREATE VIEW IF NOT EXISTS matched_pairs AS
  SELECT p.*,a.name AS counterpart FROM transfer_pairs p
  JOIN accounts a ON a.key=p.peer
  JOIN categorized x ON x.account_key=p.account_key AND x.id=p.id
  JOIN categorized y ON y.account_key=p.peer AND y.id=p.peer_id
- WHERE (x.source='Unmatched' OR lower(x.category)='transfer')
- AND (y.source='Unmatched' OR lower(y.category)='transfer')
+ WHERE (x.source='Unmatched' OR lower(x.category) IN ('transfer','transfers'))
+ AND (y.source='Unmatched' OR lower(y.category) IN ('transfer','transfers'))
  AND NOT EXISTS(SELECT 1 FROM allocations s WHERE (s.account_key=p.account_key AND s.id=p.id) OR (s.account_key=p.peer AND s.id=p.peer_id));
 CREATE VIEW IF NOT EXISTS entries AS
  SELECT t.account_key,t.id,t.posted,t.transacted_at,coalesce(s.amount,t.amount) amount,t.amount original,
  t.description,t.pending,
- coalesce(s.category,CASE WHEN p.peer IS NOT NULL THEN 'Transfer' ELSE t.category END) category,
- CASE WHEN s.category IS NOT NULL THEN 'Split' WHEN p.peer IS NOT NULL AND t.source='Unmatched' THEN 'Paired' ELSE t.source END source,
+ coalesce(s.category,CASE WHEN p.peer IS NOT NULL THEN 'Transfer' ELSE coalesce(ac.category,t.category) END) category,
+ CASE WHEN s.category IS NOT NULL THEN 'Split' WHEN p.peer IS NOT NULL AND t.source='Unmatched' THEN 'Paired' WHEN ac.id IS NOT NULL THEN 'Automatic' ELSE t.source END source,
  CASE WHEN s.category IS NULL THEN CASE WHEN t.source='Unmatched' THEN p.counterpart ELSE t.matched END END matched
- FROM categorized t LEFT JOIN allocations s USING(account_key,id) LEFT JOIN matched_pairs p USING(account_key,id);
+ FROM categorized t LEFT JOIN allocations s USING(account_key,id) LEFT JOIN matched_pairs p USING(account_key,id)
+ LEFT JOIN automatic_categories ac ON t.source='Unmatched' AND ac.account_key=t.account_key AND ac.id=t.id;
 CREATE INDEX IF NOT EXISTS transactions_posted ON transactions(posted DESC);
 CREATE TABLE IF NOT EXISTS net_worth_snapshots (
 	id INTEGER PRIMARY KEY,
@@ -221,7 +237,7 @@ func Open(ctx context.Context, path string) (*sql.DB, string, error) {
 		_ = sqlDB.Close()
 		return nil, "", fmt.Errorf("enable foreign_keys: %w", err)
 	}
-	if _, err := sqlDB.ExecContext(ctx, schemaSQL); err != nil {
+	if err := initializeSchema(ctx, sqlDB); err != nil {
 		_ = sqlDB.Close()
 		return nil, "", fmt.Errorf("initialize schema: %w", err)
 	}
@@ -270,4 +286,26 @@ func ensurePendingColumn(ctx context.Context, sqlDB *sql.DB) error {
 		}
 	}
 	return nil
+}
+
+// Replace both dependent views together when upgrading a pre-automation ledger.
+func initializeSchema(ctx context.Context, d *sql.DB) error {
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var legacy bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='entries' AND type='view' AND sql NOT LIKE '%automatic_categories%')").Scan(&legacy); err != nil {
+		return err
+	}
+	if legacy {
+		if _, err := tx.ExecContext(ctx, "DROP VIEW entries; DROP VIEW IF EXISTS matched_pairs"); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, schemaSQL); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

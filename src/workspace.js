@@ -13,7 +13,7 @@ export function planBrowser(create = false) {
 
 export async function read(path, body, method = 'POST', signal) {
   const headers = {}
-  if (path === 'review' || path === 'assistant' || path.startsWith('settings')) {
+  if (path === 'review' || path.startsWith('review?') || path === 'assistant' || path.startsWith('settings')) {
     const id = planBrowser()
     if (id) headers['X-DDBY-Browser'] = id
   }
