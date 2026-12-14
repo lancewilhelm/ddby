@@ -1,14 +1,18 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/lancewilhelm/ddby/internal/db"
+	"github.com/lancewilhelm/ddby/internal/ledger"
+	"github.com/lancewilhelm/ddby/internal/simplefin"
 )
 
 type fakeClient func(*http.Request) (*http.Response, error)
@@ -78,5 +82,83 @@ func TestExports(t *testing.T) {
 	s.ServeHTTP(rec, httptest.NewRequest("GET", "/api/transactions.csv?direction=out&offset=50", nil))
 	if rec.Code != 200 || strings.Count(rec.Body.String(), "'=SUM(1)") != 55 || strings.Contains(rec.Body.String(), "Skip") {
 		t.Fatal(rec.Code, rec.Body)
+	}
+}
+
+func TestPartialHistoryPreviewAndRetry(t *testing.T) {
+	ctx := t.Context()
+	d, _, err := db.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	var requested simplefin.HistoryRange
+	var calls int
+	partial := true
+	client := fakeClient(func(r *http.Request) (*http.Response, error) {
+		calls++
+		q := r.URL.Query()
+		requested.Start, _ = strconv.ParseInt(q.Get("start-date"), 10, 64)
+		requested.End, _ = strconv.ParseInt(q.Get("end-date"), 10, 64)
+		if calls > 1 && q.Get("pending") != "" {
+			t.Fatal("history requested pending transactions")
+		}
+		warnings := "[]"
+		if partial {
+			warnings = `["Other bank offline"]`
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"errors":` + warnings + `,"accounts":[{"id":"a","name":"Checking","org":{"domain":"example.bank"},"currency":"USD","balance":"10","balance-date":100,"transactions":[{"id":"t","posted":100,"amount":"-2","description":"Coffee"}]}]}`))}, nil
+	})
+	s := New(Options{DB: d, HTTPClient: client, AccessURL: func() (string, error) { return "https://user:pass@example.com/simplefin", nil }})
+	call := func(method, path string, want int) []byte {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, httptest.NewRequest(method, "/api/"+path, nil))
+		if rec.Code != want {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+		return rec.Body.Bytes()
+	}
+	type overview struct {
+		NextHistory      *simplefin.HistoryRange
+		Imports          []ledger.ImportRecord
+		TransactionCount int
+	}
+	load := func() overview {
+		t.Helper()
+		var o overview
+		if err := json.Unmarshal(call("GET", "overview", 200), &o); err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	if load().NextHistory != nil {
+		t.Fatal("preview before sync")
+	}
+	call("POST", "sync", 200)
+	first := load()
+	if len(first.Imports) != 1 || first.Imports[0].RetryID == 0 || first.NextHistory == nil || first.NextHistory.Start != simplefin.MonthBefore(requested.Start) || first.NextHistory.End != requested.Start+5*86400 {
+		t.Fatal(first)
+	}
+	call("POST", "history", 200)
+	second := load()
+	if requested != *first.NextHistory || len(second.Imports) != 2 || second.NextHistory == nil || second.NextHistory.Start >= requested.Start || second.Imports[1].RetryID == 0 {
+		t.Fatal(requested, second)
+	}
+	retry := "history?retry=" + strconv.FormatInt(second.Imports[1].RetryID, 10)
+	call("POST", retry, 200)
+	if requested != *first.NextHistory || len(load().Imports) != 2 {
+		t.Fatal("retry changed dates or duplicated a range")
+	}
+	partial = false
+	call("POST", retry, 200)
+	final := load()
+	if requested != *first.NextHistory || *final.NextHistory != *second.NextHistory || len(final.Imports) != 2 || final.Imports[1].RetryID != 0 || final.Imports[0].RetryID == 0 || final.TransactionCount != 1 {
+		t.Fatal(final)
+	}
+	call("POST", retry, 409)
+	call("POST", "history?retry=bad", 400)
+	if calls != 4 {
+		t.Fatal(calls)
 	}
 }

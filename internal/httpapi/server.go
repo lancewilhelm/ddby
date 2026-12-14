@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 
 	"strings"
 	"sync"
@@ -194,6 +195,11 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		s.writeInternalError(w, "get latest snapshot", err)
 		return
 	}
+	var next *simplefin.HistoryRange
+	if len(imports) > 0 {
+		window := simplefin.NextHistory(imports[len(imports)-1].Start, time.Now().Unix())
+		next = &window
+	}
 	accessVal, err := s.accessURL()
 	if err != nil {
 		s.writeInternalError(w, "read simplefin access", err)
@@ -207,6 +213,7 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		"configured":            accessVal != "",
 		"accounts":              accounts,
 		"imports":               imports,
+		"nextHistory":           next,
 		"transactionCount":      count,
 		"netWorth":              ledger.CalculateNetWorth(accounts),
 	})
@@ -302,7 +309,16 @@ func (s *Server) handleTransactions(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleImport(action string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		warnings, status, err := s.runImport(r.Context(), action)
+		var retry int64
+		if action == "history" && r.URL.Query().Has("retry") {
+			id, err := strconv.ParseInt(r.URL.Query().Get("retry"), 10, 64)
+			if err != nil || id <= 0 {
+				writeJSON(w, 400, map[string]string{"error": "Choose a partial import to retry."})
+				return
+			}
+			retry = id
+		}
+		warnings, status, err := s.runImportRequest(r.Context(), action, retry)
 		if err != nil {
 			writeJSON(w, status, map[string]string{"error": err.Error()})
 			return

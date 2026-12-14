@@ -483,7 +483,20 @@ func SaveImport(ctx context.Context, sqlDB *sql.DB, data *AccountSet, start, end
 		}
 	}
 
-	if opts.RecordRange {
+	// A warning still gives us a history boundary, but never advances the
+	// successful sync checkpoint. Keep only the widest repeated sync request.
+	if len(data.Warnings) > 0 {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM partial_imports WHERE kind=? AND start>=? AND end<?`, kind, start, end); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO partial_imports(start,end,kind,completed_at) VALUES(?,?,?,?)
+   ON CONFLICT(start,end) DO UPDATE SET completed_at=excluded.completed_at`, start, end, kind, now); err != nil {
+			return err
+		}
+	} else if opts.RecordRange {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM partial_imports WHERE start>=? AND end<=?", start, end); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx,
 			"INSERT INTO imports (start, end, kind, completed_at) VALUES (?, ?, ?, ?)",
 			start, end, kind, now,
@@ -550,7 +563,7 @@ func SyncLatest(ctx context.Context, sqlDB *sql.DB, client HTTPDoer, accessValue
 		now = time.Now().Unix()
 	}
 	var latest sql.NullInt64
-	if err := sqlDB.QueryRowContext(ctx, "SELECT MAX(end) FROM imports").Scan(&latest); err != nil {
+	if err := sqlDB.QueryRowContext(ctx, "SELECT MAX(end) FROM imports WHERE kind='sync'").Scan(&latest); err != nil {
 		return nil, err
 	}
 	var start int64
@@ -563,8 +576,42 @@ func SyncLatest(ctx context.Context, sqlDB *sql.DB, client HTTPDoer, accessValue
 			start = lookbackStart
 		}
 	}
+	// Keep the first incomplete window reachable even as the lookback moves.
+	var missing sql.NullInt64
+	if err := sqlDB.QueryRowContext(ctx, "SELECT MIN(start) FROM partial_imports WHERE kind='sync'").Scan(&missing); err != nil {
+		return nil, err
+	}
+	if missing.Valid && missing.Int64 < start {
+		start = missing.Int64
+	}
 	return ImportRange(ctx, sqlDB, client, accessValue, start, now+1, "sync", now)
 }
+
+type HistoryRange struct {
+	Start int64 `json:"start"`
+	End   int64 `json:"end"`
+}
+
+// NextHistory is shared by the dashboard preview and the provider request.
+func NextHistory(oldest, now int64) HistoryRange {
+	return HistoryRange{Start: MonthBefore(oldest), End: min(oldest+overlapDays*daySeconds, now+1)}
+}
+
+// RetryPartial replays only a stored range. It must not replace pending rows
+// or move the regular sync checkpoint past an earlier gap.
+func RetryPartial(ctx context.Context, sqlDB *sql.DB, client HTTPDoer, accessValue string, id int64) ([]string, error) {
+	var start, end int64
+	err := sqlDB.QueryRowContext(ctx, "SELECT start,end FROM partial_imports WHERE id=?", id).Scan(&start, &end)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrRangeGone
+	}
+	if err != nil {
+		return nil, err
+	}
+	return ImportRange(ctx, sqlDB, client, accessValue, start, end, "retry", time.Now().Unix())
+}
+
+var ErrRangeGone = errors.New("This partial import is no longer available. Refresh the dashboard.")
 
 // ImportOlder imports one additional month before the oldest recorded import.
 func ImportOlder(ctx context.Context, sqlDB *sql.DB, client HTTPDoer, accessValue string, now int64) ([]string, error) {
@@ -572,17 +619,14 @@ func ImportOlder(ctx context.Context, sqlDB *sql.DB, client HTTPDoer, accessValu
 		now = time.Now().Unix()
 	}
 	var oldest sql.NullInt64
-	if err := sqlDB.QueryRowContext(ctx, "SELECT MIN(start) FROM imports").Scan(&oldest); err != nil {
+	if err := sqlDB.QueryRowContext(ctx, "SELECT MIN(start) FROM (SELECT start FROM imports UNION ALL SELECT start FROM partial_imports)").Scan(&oldest); err != nil {
 		return nil, err
 	}
 	if !oldest.Valid {
 		return nil, errors.New("Sync your accounts before importing older history.")
 	}
-	end := oldest.Int64 + overlapDays*daySeconds
-	if now+1 < end {
-		end = now + 1
-	}
-	return ImportRange(ctx, sqlDB, client, accessValue, MonthBefore(oldest.Int64), end, "history", now)
+	next := NextHistory(oldest.Int64, now)
+	return ImportRange(ctx, sqlDB, client, accessValue, next.Start, next.End, "history", now)
 }
 
 var (
