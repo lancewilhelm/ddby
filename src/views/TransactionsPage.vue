@@ -1,6 +1,7 @@
 <script setup>
+import MerchantRules from '../components/MerchantRules.vue'
 import CategoryInput from '@/components/CategoryInput.vue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -36,21 +37,8 @@ const direction = ref(query.direction || '')
 const currency = ref(query.currency || '')
 const month = ref(query.month || '')
 const category = ref(query.category || '')
-const rules = ref([])
+const merchantRules = ref(null)
 const categories = ref([])
-const original = ref('')
-function editRule(rule) {
-  original.value = rule.pattern
-  pattern.value = rule.pattern
-  label.value = rule.category
-}
-function resetRule() {
-  original.value = ''
-  pattern.value = ''
-  label.value = ''
-}
-const pattern = ref('')
-const label = ref('')
 const activeFilters = computed(
   () => [account.value, direction.value, month.value, currency.value, category.value].filter(Boolean).length,
 )
@@ -105,15 +93,6 @@ function clearFilters() {
   currency.value = ''
   category.value = ''
 }
-async function loadRules() {
-  try {
-    const res = await fetch('/api/rules')
-    if (!res.ok) throw new Error('Unable to load merchant rules.')
-    rules.value = await res.json()
-  } catch (e) {
-    emit('error', e.message)
-  }
-}
 async function save(edit) {
   try {
     const res = await fetch(edit.parts ? '/api/split' : '/api/category', {
@@ -122,17 +101,16 @@ async function save(edit) {
       body: JSON.stringify(edit),
     })
     if (!res.ok) throw new Error((await res.json()).error)
-    if (edit.pattern) {
-      resetRule()
-      await loadRules()
-    }
-    if (offset.value) offset.value = 0
-    else refresh()
+    if (edit.pattern) await merchantRules.value.reload()
+    changed()
   } catch (e) {
     emit('error', e.message)
   }
 }
-onMounted(loadRules)
+function changed() {
+  if (offset.value) offset.value = 0
+  else refresh()
+}
 </script>
 
 <template>
@@ -146,39 +124,7 @@ onMounted(loadRules)
     </div>
 
     <div class="flex items-start justify-between gap-3 text-sm">
-      <details class="min-w-0 flex-1">
-        <summary class="cursor-pointer font-bold">Merchant rules ({{ rules.length }})</summary>
-        <p class="my-3 text-muted-foreground">
-          Manual choices win. Otherwise the longest matching phrase wins. Use Transfers to exclude a payment from cash flow.
-        </p>
-        <form
-          class="grid gap-2 lg:grid-cols-[1fr_1fr_auto]"
-          @submit.prevent="save({ original, pattern: pattern.trim(), category: label.trim() })"
-        >
-          <Input
-            v-model="pattern"
-            placeholder="Description contains"
-            aria-label="Description contains"
-            required
-            maxlength="240"
-          />
-          <CategoryInput
-            v-model="label"
-            placeholder="Category"
-            aria-label="Rule category"
-            :categories="categories"
-            required
-            maxlength="80"
-          />
-          <Button :disabled="!pattern.trim() || !label.trim()">{{ original ? 'Update rule' : 'Save rule' }}</Button>
-          <Button v-if="original" type="button" variant="ghost" @click="resetRule">Cancel</Button>
-        </form>
-        <div v-for="r in rules" :key="r.pattern" class="flex flex-wrap items-center gap-2 border-b py-2">
-          <span class="flex-1 break-all">{{ r.pattern }} → {{ r.category }}</span>
-          <Button variant="outline" size="sm" @click="editRule(r)">Edit</Button>
-          <Button variant="ghost" size="sm" @click="save({ pattern: r.pattern, category: '' })">Remove</Button>
-        </div>
-      </details>
+      <MerchantRules ref="merchantRules" :categories="categories" @changed="changed" @error="emit('error', $event)" />
       <a class="font-semibold underline" :href="`/api/transactions.csv?${params}`">Export CSV</a>
     </div>
     <Card class="gap-0 overflow-hidden py-0">

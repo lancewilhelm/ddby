@@ -41,6 +41,25 @@ func classifications(answer string, n int) ([]classification, bool) {
 }
 
 func (s *Server) reviewRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/review/rules", s.wrapAPI(func(w http.ResponseWriter, r *http.Request) {
+		rules, err := ledger.LearnedRules(r.Context(), s.db)
+		if err != nil {
+			s.writeDomainError(w, err)
+			return
+		}
+		writeJSON(w, 200, rules)
+	}))
+	mux.HandleFunc("PUT /api/review/rules", s.wrapAPI(func(w http.ResponseWriter, r *http.Request) {
+		var edit ledger.LearnedEdit
+		if !decodeJSONBody(w, r, &edit) {
+			return
+		}
+		if err := ledger.SetLearnedRule(r.Context(), s.db, edit); err != nil {
+			s.writeDomainError(w, err)
+			return
+		}
+		writeJSON(w, 200, true)
+	}))
 	mux.HandleFunc("PUT /api/settings/categorization", s.wrapAPI(func(w http.ResponseWriter, r *http.Request) {
 		var input struct{ Enabled *bool }
 		if !decodeJSONBody(w, r, &input) {

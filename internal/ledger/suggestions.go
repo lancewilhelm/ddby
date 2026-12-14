@@ -25,6 +25,7 @@ type Suggestion struct {
 	Currency    string `json:"currency"`
 	Amount      string `json:"amount"`
 	Posted      int64  `json:"posted"`
+	EditedRule  bool   `json:"editedRule,omitempty"`
 	row         int64
 }
 
@@ -41,20 +42,23 @@ func Inbox(ctx context.Context, q DBTX) ([]Suggestion, error) { return ReviewIte
 // Only explicit choices teach future suggestions. Splits and paired transfers
 // have separate editors and must never be approved as single purchases.
 func ReviewItems(ctx context.Context, q DBTX, audit bool) ([]Suggestion, error) {
+	var learned map[[3]string]*LearnedRule
+	if !audit {
+		var err error
+		learned, err = learnedMatches(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+	}
 	rows, err := q.QueryContext(ctx, `SELECT e.account_key,e.id,a.name,e.description,e.category,e.source,a.currency,e.amount,e.posted,t.rowid,coalesce(ac.approvals,0)
  FROM entries e JOIN accounts a ON a.key=e.account_key JOIN transactions t USING(account_key,id)
  LEFT JOIN automatic_categories ac USING(account_key,id)
- WHERE e.pending=0 AND e.source IN ('Manual','Unmatched','Automatic','Rule') AND (? OR e.source IN ('Manual','Unmatched'))
- ORDER BY e.posted DESC,e.id,e.account_key`, audit)
+ WHERE e.pending=0 AND ((? AND e.source IN ('Manual','Automatic','Rule')) OR (NOT ? AND e.source='Unmatched'))
+ ORDER BY e.posted DESC,e.id,e.account_key`, audit, audit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	type evidence struct {
-		category string
-		count    int
-	}
-	learned := map[[3]string]evidence{}
 	items := []Suggestion{}
 	for rows.Next() {
 		var s Suggestion
@@ -62,39 +66,25 @@ func ReviewItems(ctx context.Context, q DBTX, audit bool) ([]Suggestion, error) 
 			return nil, err
 		}
 		s.Merchant = Merchant(s.Description)
-		if !audit && s.Source == "Manual" && s.Merchant != "" {
-			k := s.group()
-			e := learned[k]
-			if e.count == 0 {
-				e.category = s.Category
-			} else if e.category != s.Category {
-				e.category = ""
-			}
-			e.count++
-			learned[k] = e
-		}
-		if audit == (s.Source != "Unmatched") {
+		if audit {
 			if s.Source == "Automatic" {
 				s.Confidence = "High"
+				s.EditedRule = s.Approvals == 0
 			} else {
 				s.Approvals = 0
 			}
-			items = append(items, s)
-		}
-	}
-	if !audit {
-		for i := range items {
-			s := &items[i]
-			e := learned[s.group()]
-			s.Category = e.category
-			if e.category != "" {
-				s.Approvals = e.count
-				s.Confidence = "Medium"
-				if e.count >= 3 && !strings.EqualFold(e.category, "Transfer") && !strings.EqualFold(e.category, "Transfers") && !strings.EqualFold(e.category, "Other") && !transferWord.MatchString(s.Merchant) {
-					s.Confidence = "High"
+		} else {
+			s.Category = ""
+			s.Approvals = 0
+			if rule := learned[s.group()]; rule != nil && rule.Confidence != "" {
+				s.Category, s.Confidence = rule.Category, rule.Confidence
+				s.EditedRule = rule.Status == "Edited"
+				if !s.EditedRule {
+					s.Approvals = rule.Approvals
 				}
 			}
 		}
+		items = append(items, s)
 	}
 	return items, rows.Err()
 }

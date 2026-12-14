@@ -2,6 +2,7 @@
 import { ref, watch, computed } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import CategoryRules from '../components/CategoryRules.vue'
 import ReviewQueue from '../components/ReviewQueue.vue'
 import { date, money } from '../format.js'
 import { read } from '../workspace.js'
@@ -76,7 +77,7 @@ function ask() {
     <template v-if="data">
       <div class="flex flex-wrap gap-2">
         <Button
-          v-for="t in ['Inbox', 'Audit', 'Alerts', 'Briefings', 'Ask DDBY']"
+          v-for="t in ['Inbox', 'Audit', 'Rules', 'Alerts', 'Briefings', 'Ask DDBY']"
           :key="t"
           size="sm"
           :variant="t === tab ? 'default' : 'outline'"
@@ -101,6 +102,7 @@ function ask() {
         :destination="destination"
         @busy="busy = $event"
       />
+      <CategoryRules v-if="tab === 'Rules'" :categories="data.categories" @changed="refresh" />
       <Card v-if="tab === 'Alerts'" class="gap-4 p-5">
         <h2>Payments worth checking</h2>
         <p class="text-muted-foreground">

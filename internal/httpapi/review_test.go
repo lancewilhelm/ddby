@@ -15,6 +15,9 @@ func TestClassificationValidation(t *testing.T) {
 	if !ok || results[0].Category != "Groceries" || results[1].Confidence != "Low" {
 		t.Fatal(results)
 	}
+	if transfers, ok := classifications(`[{"index":1,"confidence":"High","category":"Transfers"}]`, 1); !ok || transfers[0].Confidence != "Medium" {
+		t.Fatal(transfers)
+	}
 	for _, bad := range []string{"[" + first + "]", "[" + first + "," + first + "]", strings.Replace("["+first+","+second+"]", "Groceries", "Made up", 1), strings.Replace("["+first+","+second+"]", "High", "Certain", 1)} {
 		if _, ok := classifications(bad, 2); ok {
 			t.Fatal(bad)

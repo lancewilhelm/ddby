@@ -32,17 +32,21 @@ const key = (i) =>
     i.source === 'Unmatched' ? '' : i.category,
   ])
 const draft = (i) => drafts.value[key(i)]
+const learned = (item) => item.source === 'Unmatched' && item.confidence === 'High'
 watch(
   () => props.data,
   (data) => {
     for (const item of data.items) {
-      if (draft(item)?.edited) continue
+      const previous = draft(item)
+      if (previous?.edited && (previous.rule || previous.source !== 'AI estimate' || !learned(item))) continue
       drafts.value[key(item)] = {
         category: item.category,
         confidence: item.confidence,
-        source: item.approvals
-          ? item.approvals + (item.approvals === 1 ? ' matching approval' : ' matching approvals')
-          : '',
+        source: item.editedRule
+          ? 'Edited rule'
+          : item.approvals
+            ? item.approvals + (item.approvals === 1 ? ' matching approval' : ' matching approvals')
+            : '',
         phrase: item.description,
         rule: false,
       }
@@ -80,7 +84,7 @@ const filtered = computed(() => {
   })
 })
 const high = computed(() => filtered.value.filter((i) => draft(i).confidence === 'High' && !draft(i).rule))
-const eligible = computed(() => filtered.value.filter((i) => i.merchant && !draft(i).edited))
+const eligible = computed(() => filtered.value.filter((i) => i.merchant && !learned(i) && !draft(i).edited))
 async function run(fn) {
   if (busy.value) return
   busy.value = true
@@ -199,8 +203,8 @@ function approve(single) {
       <summary class="cursor-pointer font-semibold">How confidence works</summary>
       <p class="mt-2">
         Three or more consistent approvals for the same merchant, currency and direction give a high-confidence
-        match. Transfer-like payments and Other need individual review. AI confidence is an estimate. Check it
-        before saving.
+        match, including transfers. Other and non-transfer categories on payment-like descriptions stay at Medium.
+        AI skips high-confidence local matches in the Inbox. AI confidence is an estimate.
       </p>
     </details>
     <div class="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
@@ -292,7 +296,7 @@ function approve(single) {
         <Button
           type="button"
           variant="outline"
-          v-if="data.ai"
+          v-if="data.ai && !learned(item)"
           :disabled="busy || !item.merchant"
           @click="suggest(item)"
           >AI suggest</Button
