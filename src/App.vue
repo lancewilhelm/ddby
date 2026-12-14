@@ -132,7 +132,7 @@ const navClass = active => [
       <!-- Desktop sidebar -->
       <aside class="fixed inset-y-0 left-0 z-10 hidden w-60 flex-col overflow-y-auto border-r-2 border-edge bg-card px-5 pt-8 pb-5 md:flex">
         <RouterLink to="/" class="flex items-center gap-2.5 font-heading text-[29px] font-bold tracking-[-0.07em]" aria-label="DDBY home">
-          <span class="grid size-10 -rotate-[7deg] place-items-center rounded-lg border-2 border-[#201d2b] bg-lime pr-1 text-xl tracking-[-0.2em] text-[#201d2b]" aria-hidden="true">$$</span>
+          <img src="/favicon.svg" alt="" class="size-10 -rotate-[7deg]" />
           <span>DDBY<span class="text-violet">.</span></span>
         </RouterLink>
         <p class="mt-3 font-mono text-[10px] text-muted-foreground">dollar-dollar bills, y’all.</p>
@@ -150,7 +150,7 @@ const navClass = active => [
         <!-- Top bar (doubles as mobile nav) -->
         <header class="sticky top-0 z-10 flex h-14 items-center justify-between gap-1 border-b-2 border-edge bg-card px-4 md:static md:h-[72px] md:border-b md:border-border md:px-12">
           <RouterLink to="/" class="flex items-center gap-2 font-heading text-2xl font-bold tracking-[-0.07em] md:hidden" aria-label="DDBY home">
-            <span class="grid size-8 -rotate-[7deg] place-items-center rounded-md border-2 border-[#201d2b] bg-lime pr-0.5 text-base tracking-[-0.2em] text-[#201d2b]" aria-hidden="true">$$</span>
+            <img src="/favicon.svg" alt="" class="size-8 -rotate-[7deg]" />
             <span class="hidden min-[345px]:inline">DDBY<span class="text-violet">.</span></span>
           </RouterLink>
           <div class="hidden font-mono text-[11px] tracking-wide text-muted-foreground uppercase md:block">
