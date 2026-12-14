@@ -139,18 +139,14 @@ AI starts off and works independently of MCP. Set it up under **Settings → AI 
 
 Eligible Plus and Pro users can [authorize ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source/) in this browser. Requests count toward your plan or credits. DDBY does not retry failed plan requests with a paid API key.
 
-1. Open DDBY at `http://127.0.0.1:3001/settings` if it runs on this computer. OpenAI requires a [loopback callback](https://developers.openai.com/siwc/token-sharing-open-source/sign-in). For Unraid, forward the DDBY port over SSH from the computer that runs your browser. Replace the login, hostname and remote port as needed.
+1. Open **Settings → AI assistance** at your usual DDBY address over HTTPS or a trusted private network. Choose **Continue with ChatGPT** and approve plan usage. If the browser blocks the new tab, select **ChatGPT sign-in tab**.
+2. On Unraid or another remote server, the browser may report that it cannot connect to `127.0.0.1`. Copy the **entire address** from that tab, paste it into **Callback URL** in the original Settings tab and select **Finish sign-in**. Use only the URL from your own sign-in. Treat it as a secret. If ten minutes have passed, cancel and start again. DDBY verifies the response and loads your models. Select a model and choose **Use ChatGPT plan**.
 
-   ```sh
-   ssh -N -L 127.0.0.1:1455:127.0.0.1:3001 user@unraid
-   ```
-
-   Keep the tunnel open and use [Settings through the tunnel](http://127.0.0.1:1455/settings). Use the same browser and forwarded address for Review. The normal LAN address continues to use shared settings.
-2. Choose **Continue with ChatGPT** and approve plan usage. DDBY verifies your identity, then fetches your available models. Choose a model and select **Use ChatGPT plan**. Signing in does not send ledger data.
+   OpenAI documents a [loopback callback](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) with a local listener. DDBY receives it automatically when opened at `http://127.0.0.1:3001` (or your configured port). The manual paste option is a DDBY workaround for remote installations. It requires the browser to keep the full redirect address visible. Signing in sends no ledger data.
 3. Open **Review → Ask DDBY**. Check for **Using ChatGPT plan** before choosing AI interpretation. You can [manage usage in ChatGPT](https://chatgpt.com/settings/usage).
 4. **Disconnect** attempts to revoke the session, removes local tokens and restores shared AI for this browser. If revocation fails or you lose browser storage, revoke access in ChatGPT settings.
 
-Each browser profile stores a random DDBY identifier that gives access to its connection. Anyone using that profile can use the plan. Disconnect before clearing site data. The server stores OAuth credentials in owner-only plaintext files under `chatgpt/` beside the SimpleFIN access file. Protect the server and backups. Use a trusted host and keep each forwarded port dedicated to DDBY.
+Each browser profile stores a random DDBY identifier that gives access to its connection. Anyone using that profile can use the plan. Disconnect before clearing site data. The server stores OAuth credentials in owner-only plaintext files under `chatgpt/` beside the SimpleFIN access file. Protect the server and backups. Use the same browser profile and DDBY address for Review.
 
 #### Shared API keys and Ollama
 

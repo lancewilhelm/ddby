@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { planBrowser, read } from '../workspace.js'
 
@@ -11,29 +12,37 @@ const busy = ref(false)
 const error = ref('')
 const choice = ref('')
 const welcome = ref(null)
-const callback = new URLSearchParams(location.search)
-const returned = location.pathname === '/auth/callback'
-if (returned) history.replaceState({}, '', '/settings')
+const signIn = ref(null)
+const pasted = ref('')
+const automatic = local && location.pathname === '/auth/callback'
+if (automatic) {
+  const callback = location.href
+  history.replaceState(history.state, '', '/settings')
+  finish(callback)
+}
 
 watch(
   () => props.plan,
-  async (plan) => {
+  (plan) => {
     choice.value = plan?.models?.some((m) => m.slug === plan.model) ? plan.model : plan?.models?.[0]?.slug || ''
-    if (!plan || !returned || !callback.has('state')) return
-    const state = callback.get('state')
-    callback.delete('state')
-    if (
-      await action('finish', {
-        state,
-        code: callback.has('error') ? '' : callback.get('code'),
-        client: callback.get('client_id'),
-      })
-    ) {
-      await action('models')
-    }
   },
   { immediate: true },
 )
+
+async function finish(callback) {
+  pasted.value = ''
+  if (await action('finish', { callback })) {
+    signIn.value = null
+    await action('models')
+  }
+}
+
+async function cancel() {
+  if (!await action('cancel')) return
+  signIn.value = null
+  pasted.value = ''
+  error.value = ''
+}
 
 async function forget() {
   if (!(await action('disconnect'))) return
@@ -44,11 +53,17 @@ async function action(name, body = {}) {
   if (busy.value) return false
   error.value = ''
   busy.value = true
+  const tab = name === 'start' && !local ? window.open('about:blank', '_blank') : null
+  if (tab) tab.opener = null
   try {
     if (!planBrowser(name === 'start')) throw new Error('Allow browser storage and start sign-in again.')
     const result = await read('settings/chatgpt/' + name, body)
     if (name === 'start') {
-      location.assign(result.url)
+      if (local) location.assign(result.url)
+      else {
+        signIn.value = result
+        if (tab) tab.location.replace(result.url)
+      }
       return true
     }
     if (name === 'disconnect') {
@@ -60,6 +75,7 @@ async function action(name, body = {}) {
     }
     return true
   } catch (e) {
+    tab?.close()
     error.value = e.message
     return false
   } finally {
@@ -78,22 +94,43 @@ async function action(name, body = {}) {
     <p v-if="error || plan?.error" role="alert" class="text-destructive">
       {{ error || 'Check ChatGPT storage on the server.' }}
     </p>
-    <template v-if="!local">
-      <p>Open DDBY through <code>http://127.0.0.1</code> to sign in with ChatGPT.</p>
-      <details class="min-w-0 text-xs leading-relaxed">
-        <summary class="cursor-pointer font-semibold">Using Unraid or a remote server?</summary>
-        <p class="mt-2">
-          Forward the DDBY port from your computer over SSH. Replace the login, hostname and remote port as needed.
-        </p>
-        <code class="my-2 block select-all break-all">ssh -N -L 127.0.0.1:1455:127.0.0.1:3001 user@unraid</code>
-        <p>
-          Keep the tunnel open and use
-          <a href="http://127.0.0.1:1455/settings" class="underline" rel="noreferrer">DDBY on port 1455</a> for
-          sign-in and Review. Always use the same local port and browser.
-        </p>
-      </details>
-    </template>
+    <form v-if="signIn" class="grid min-w-0 gap-3 text-sm" autocomplete="off" @submit.prevent="finish(pasted)">
+      <ol class="list-decimal space-y-2 pl-5 leading-relaxed">
+        <li>
+          Approve access in the
+          <a class="font-semibold underline" :href="signIn.url" target="_blank" rel="noopener noreferrer"
+            >ChatGPT sign-in tab</a
+          >.
+        </li>
+        <li>
+          The next page may say it can’t connect. That’s expected. Copy the entire address from that tab’s address
+          bar, starting with <code class="break-all">{{ signIn.redirect }}</code>.
+        </li>
+        <li>Paste it here within 10 minutes. Only use the link from your own sign-in. Keep it private.</li>
+      </ol>
+      <Label for="plan-callback">Callback URL</Label>
+      <Input
+        id="plan-callback"
+        v-model="pasted"
+        type="password"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        required
+        placeholder="http://127.0.0.1:…/auth/callback?…"
+      />
+      <div class="flex flex-wrap gap-2">
+        <Button type="submit" :disabled="busy || !pasted.trim()">{{
+          busy ? 'Verifying…' : 'Finish sign-in'
+        }}</Button>
+        <Button type="button" variant="ghost" :disabled="busy" @click="cancel">Cancel</Button>
+      </div>
+    </form>
     <template v-else-if="plan && !plan.error">
+      <p v-if="!local && !plan.connected" class="text-xs">
+        ChatGPT opens in a new tab. After sign-in, paste the callback URL here. Use HTTPS or a trusted private
+        network.
+      </p>
       <template v-if="plan.connected">
         <p class="break-words">
           {{ plan.email || 'Signed in' }} ·

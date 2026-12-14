@@ -1,7 +1,6 @@
 // This random identifier authorizes only this browser's DDBY plan record.
 // OpenAI access and refresh tokens never leave the server.
 export function planBrowser(create = false) {
-  if (location.hostname !== '127.0.0.1' || location.protocol !== 'http:') return ''
   try {
     let id = localStorage.getItem('ddby-plan-browser')
     if (!id && create) {
