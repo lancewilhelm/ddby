@@ -1,6 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import OverviewPage from './views/OverviewPage.vue'
-import TransactionsPage from './views/TransactionsPage.vue'
 import AccountsPage from './views/AccountsPage.vue'
 
 export const router = createRouter({
@@ -13,7 +12,7 @@ export const router = createRouter({
     { path: '/activity', name: 'activity', component: () => import('./views/ActivityPage.vue') },
     { path: '/', name: 'overview', component: OverviewPage },
     { path: '/accounts', name: 'accounts', component: AccountsPage },
-    { path: '/transactions', name: 'transactions', component: TransactionsPage },
+    { path: '/transactions', name: 'transactions', component: () => import('./views/TransactionsPage.vue') },
   ],
   scrollBehavior: () => ({ top: 0 }),
 })
