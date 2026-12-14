@@ -2,15 +2,18 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,11 +22,10 @@ import (
 )
 
 // A browser holds a random DDBY capability, never an OpenAI credential.
-// Bind each record to the loopback origin (including its forwarded port).
+// Keep the existing host and port binding for previously paired browsers.
 func (s *Server) planPath(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.Host)
 	secret := r.Header.Get("X-DDBY-Browser")
-	if err != nil || host != "127.0.0.1" || r.TLS != nil || s.aiFile == "" || len(secret) != 64 {
+	if r.Host == "" || s.aiFile == "" || len(secret) != 64 {
 		return ""
 	}
 	digest := sha256.Sum256([]byte(r.Host + "/" + secret))
@@ -104,14 +106,51 @@ func (p *planRecord) renew(ctx context.Context, path string) error {
 	return writePrivateJSON(path, p)
 }
 
+// Only a dashboard served at the exact loopback address can receive
+// the redirect directly. For remote dashboards, minimize collisions with
+// local listeners by choosing a fresh port from the dynamic range.
+func planRedirect(origin string) string {
+	u, err := url.Parse(origin)
+	if err == nil && u.Scheme == "http" && u.Hostname() == "127.0.0.1" && origin == "http://"+u.Host {
+		return origin + "/auth/callback"
+	}
+	var b [2]byte
+	rand.Read(b[:])
+	return fmt.Sprintf("http://127.0.0.1:%d/auth/callback", 49152+int(binary.BigEndian.Uint16(b[:]))%16384)
+}
+
+// Parse only the exact redirect issued for this attempt. Never navigate to
+// or fetch a pasted URL. Reject duplicate or conflicting OAuth parameters.
+func planCallback(raw string, a integrations.Attempt) (url.Values, bool) {
+	base, query, ok := strings.Cut(strings.TrimSpace(raw), "?")
+	if !ok || base != a.Redirect || strings.Contains(query, "#") {
+		return nil, false
+	}
+	params, err := url.ParseQuery(query)
+	if err != nil || a.State == "" || params.Get("state") != a.State {
+		return nil, false
+	}
+	for _, key := range []string{"state", "code", "client_id", "error"} {
+		if len(params[key]) > 1 {
+			return nil, false
+		}
+	}
+	if params.Has("error") == params.Has("code") || (params.Has("code") && params.Get("code") == "") {
+		return nil, false
+	}
+	return params, true
+}
+
 func (s *Server) planAction(w http.ResponseWriter, r *http.Request) {
 	fail := func(status int, msg string) { writeJSON(w, status, map[string]string{"error": msg}) }
 	path := s.planPath(r)
-	if path == "" || r.Header.Get("Origin") != "http://"+r.Host {
-		fail(403, "Open DDBY at its 127.0.0.1 address in this browser.")
+	// wrapAPI validates the origin against the dashboard and any trusted proxy.
+	origin := r.Header.Get("Origin")
+	if path == "" || origin == "" {
+		fail(403, "Start sign-in from Settings in this browser.")
 		return
 	}
-	var input struct{ State, Code, Client, Model string }
+	var input struct{ Callback, Model string }
 	if !decodeJSONBody(w, r, &input) {
 		return
 	}
@@ -130,25 +169,34 @@ func (s *Server) planAction(w http.ResponseWriter, r *http.Request) {
 			fail(500, "Could not prepare ChatGPT storage.")
 			return
 		}
-		a := integrations.Attempt{State: oauth2.GenerateVerifier(), Nonce: oauth2.GenerateVerifier(), Verifier: oauth2.GenerateVerifier(), Expiry: time.Now().Add(10 * time.Minute), Redirect: "http://" + r.Host + "/auth/callback"}
+		a := integrations.Attempt{State: oauth2.GenerateVerifier(), Nonce: oauth2.GenerateVerifier(), Verifier: oauth2.GenerateVerifier(), Expiry: time.Now().Add(10 * time.Minute), Redirect: planRedirect(origin)}
 		if writePrivateJSON(path+".pending", a) != nil {
 			fail(500, "Could not save the sign-in attempt.")
 			return
 		}
-		writeJSON(w, 200, map[string]string{"url": a.Authorize(id, p.Grant.Client)})
+		writeJSON(w, 200, map[string]string{"url": a.Authorize(id, p.Grant.Client), "redirect": a.Redirect})
 		return
 	case "finish":
 		raw, err := os.ReadFile(path + ".pending")
 		var a integrations.Attempt
-		if err != nil || json.Unmarshal(raw, &a) != nil || a.State == "" || a.State != input.State || time.Now().After(a.Expiry) || os.Remove(path+".pending") != nil {
+		if err != nil || json.Unmarshal(raw, &a) != nil || time.Now().After(a.Expiry) {
 			fail(400, "Sign-in expired or did not match this browser. Try again.")
 			return
 		}
-		if input.Code == "" {
+		params, valid := planCallback(input.Callback, a)
+		if !valid {
+			fail(400, "Paste the complete callback URL from the latest sign-in tab for this browser.")
+			return
+		}
+		if os.Remove(path+".pending") != nil {
+			fail(500, "Could not complete sign-in. Start again.")
+			return
+		}
+		if params.Has("error") {
 			fail(400, "ChatGPT sign-in was canceled.")
 			return
 		}
-		g, err := a.Exchange(ctx, p.Grant, input.Client, input.Code)
+		g, err := a.Exchange(ctx, p.Grant, params.Get("client_id"), params.Get("code"))
 		if err != nil {
 			fail(400, "Could not verify ChatGPT access. Sign in again and allow plan usage.")
 			return
@@ -172,9 +220,13 @@ func (s *Server) planAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.Model = input.Model
-	case "disconnect":
+	case "cancel", "disconnect":
 		if err := os.Remove(path + ".pending"); err != nil && !errors.Is(err, os.ErrNotExist) {
 			fail(500, "Could not cancel pending sign-in.")
+			return
+		}
+		if r.PathValue("action") == "cancel" {
+			writeJSON(w, 200, s.planStatus(r))
 			return
 		}
 		revoked := p.Grant.Revoke(ctx)
