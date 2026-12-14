@@ -269,8 +269,7 @@ async function save(remove = false) {
           />
         </label>
         <p class="text-xs leading-relaxed text-muted-foreground">
-          Applies to everyone. New posted transactions, including history imports, use a category when at least
-          three past approvals agree for that merchant, direction and currency. Manual choices, rules, splits and
+          Applies to everyone. New posted transactions, including history imports, use high-confidence matches from three or more consistent approvals or a category you set in Review → Rules. Manual choices, rules, splits and
           paired transfers take priority. No AI calls are made during sync.
           <RouterLink class="underline" to="/review">Review transactions</RouterLink>
         </p>

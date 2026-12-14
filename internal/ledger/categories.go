@@ -80,6 +80,7 @@ func CategoryNames(ctx context.Context, q DBTX) ([]string, error) {
  UNION SELECT category FROM category_rules
  UNION SELECT category FROM allocations
  UNION SELECT category FROM automatic_categories
+ UNION SELECT category FROM learned_preferences WHERE category<>''
  UNION SELECT 'Transfer' WHERE EXISTS(SELECT 1 FROM transfer_pairs)
  ORDER BY category COLLATE NOCASE`)
 	if err != nil {

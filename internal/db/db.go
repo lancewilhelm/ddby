@@ -103,6 +103,10 @@ CREATE TABLE IF NOT EXISTS deliveries (period TEXT, channel TEXT, PRIMARY KEY(pe
 CREATE TABLE IF NOT EXISTS category_preferences (
  id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS learned_preferences (
+ merchant TEXT NOT NULL, direction TEXT NOT NULL, currency TEXT NOT NULL, category TEXT NOT NULL,
+ PRIMARY KEY(merchant,direction,currency)
+);
 CREATE TABLE IF NOT EXISTS automatic_categories (
  account_key TEXT, id TEXT, category TEXT NOT NULL, approvals INTEGER NOT NULL,
  PRIMARY KEY(account_key,id),
