@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { money } from '../format.js'
 import { comparisonDay, monthName, previousMonth, series, plotSeries } from '../spending.js'
 
-const props = defineProps({ row: Object, rows: Array, imports: Array, canImport: Boolean, busy: String })
+const props = defineProps({ row: Object, rows: Array, imports: Array, nextDates: String, busy: String })
 defineEmits(['select', 'history'])
 const compare = ref('')
 const cursor = ref(null)
@@ -201,9 +201,9 @@ const valueText = computed(() =>
   <div v-if="elapsed" class="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
     <p class="min-w-48 flex-1">
       Partial history. Both lines start on the first available day of each month.
-      <template v-if="canImport">Import earlier transactions to compare the same calendar days.</template>
+      <template v-if="nextDates">Next import · {{ nextDates }}</template>
     </p>
-    <Button v-if="canImport" variant="outline" size="sm" :disabled="!!busy" @click="$emit('history')">
+    <Button v-if="nextDates" variant="outline" size="sm" :disabled="!!busy" @click="$emit('history')">
       {{ busy === 'history' ? 'Importing…' : 'Import previous month' }}
     </Button>
   </div>

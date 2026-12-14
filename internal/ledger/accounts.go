@@ -132,8 +132,9 @@ type Snapshot struct {
 	Totals       []SnapshotTotal `json:"totals"`
 }
 
-// ImportRecord represents one row in the imports table.
+// ImportRecord identifies a requested range. Only partial ranges can be retried.
 type ImportRecord struct {
+	RetryID     int64  `json:"retryId,omitempty"`
 	Start       int64  `json:"start"`
 	End         int64  `json:"end"`
 	Kind        string `json:"kind"`
@@ -677,7 +678,8 @@ func ListNetWorthHistory(ctx context.Context, q DBTX) ([]Snapshot, error) {
 
 // ListImports returns recorded import ranges newest-first by start timestamp.
 func ListImports(ctx context.Context, q DBTX) ([]ImportRecord, error) {
-	rows, err := q.QueryContext(ctx, "SELECT start, end, kind, completed_at FROM imports ORDER BY start DESC")
+	rows, err := q.QueryContext(ctx, `SELECT start,end,kind,completed_at,0 FROM imports
+ UNION ALL SELECT start,end,kind,completed_at,id FROM partial_imports ORDER BY start DESC,completed_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -686,7 +688,7 @@ func ListImports(ctx context.Context, q DBTX) ([]ImportRecord, error) {
 	records := make([]ImportRecord, 0)
 	for rows.Next() {
 		var r ImportRecord
-		if err := rows.Scan(&r.Start, &r.End, &r.Kind, &r.CompletedAt); err != nil {
+		if err := rows.Scan(&r.Start, &r.End, &r.Kind, &r.CompletedAt, &r.RetryID); err != nil {
 			return nil, err
 		}
 		records = append(records, r)

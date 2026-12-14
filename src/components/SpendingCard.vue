@@ -24,7 +24,7 @@ const props = defineProps({
   months: Array,
   imports: Array,
   error: String,
-  canImport: Boolean,
+  nextDates: String,
   busy: String,
 })
 defineEmits(['history'])
@@ -174,7 +174,7 @@ const coverage = computed(() => row.value && series(row.value, props.imports))
     </template>
     <SpendingComparison
       v-else
-      :can-import="canImport"
+      :next-dates="nextDates"
       :busy="busy"
       @history="$emit('history')"
       :row="row"

@@ -102,12 +102,13 @@ async function deleteManualAccount(accountKey) {
   await api('/api/manual-accounts', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountKey }) })
   try { await loadOverview() } catch { error.value = 'Account deleted, but the overview could not refresh. Reload the page to try again.' }
 }
-async function run(action) {
-  busy.value = action; error.value = ''; warnings.value = []
+async function run(action, retryId) {
+  busy.value = retryId ? 'retry-' + retryId : action; error.value = ''; warnings.value = []
   try {
-    const result = await api(`/api/${action}`, { method: 'POST' })
+    const result = await api(`/api/${action}` + (retryId ? '?retry=' + retryId : ''), { method: 'POST' })
     await loadOverview()
     if (result.warnings?.length) warnings.value = result.warnings
+    else if (retryId) toast.success('Range imported without warnings.')
     else toast.success(action === 'sync' ? 'Your accounts are up to date.' : 'Another month of history has been requested.')
   } catch (e) {
     error.value = e.message
@@ -204,7 +205,7 @@ const navClass = active => [
           </Alert>
 
           <RouterView v-slot="{ Component }">
-            <component :is="Component" v-if="route.name === 'overview'" :overview="overview" :loading="loading" :busy="busy" @sync="run('sync')" @history="run('history')" />
+            <component :is="Component" v-if="route.name === 'overview'" :overview="overview" :loading="loading" :busy="busy" @sync="run('sync')" @history="run('history', $event)" />
             <component :is="Component" v-else-if="route.name === 'settings'" :overview="overview" :loading="loading"
               :connect="connectSimpleFin" :refresh="loadOverview" :themes="THEMES" v-model:theme="theme" />
             <component :is="Component" v-else-if="route.name === 'accounts'" :overview="overview" :refresh="loadOverview" :save-account="saveAccount" :save-manual-account="saveManualAccount" :delete-manual-account="deleteManualAccount" />

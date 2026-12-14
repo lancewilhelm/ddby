@@ -65,7 +65,13 @@ watch([() => props.overview, () => props.loading, showSpending], async ([, loadi
 }, { immediate: true })
 const imports = computed(() => props.overview.imports)
 const oldest = computed(() => imports.value.length ? Math.min(...imports.value.map(item => item.start)) : null)
-const latestSync = computed(() => { const syncs = imports.value.filter(item => item.kind === 'sync'); return syncs.length ? Math.max(...syncs.map(item => item.completed_at)) : null })
+const incomplete = computed(() => imports.value.filter(item => item.retryId))
+const complete = computed(() => imports.value.filter(item => !item.retryId))
+const nextDates = computed(() => {
+  const range = props.overview.nextHistory
+  return range ? date(range.start) + ' – ' + date(range.end - 1) + ' UTC' : ''
+})
+const latestSync = computed(() => { const syncs = complete.value.filter(item => item.kind === 'sync'); return syncs.length ? Math.max(...syncs.map(item => item.completed_at)) : null })
 const netWorth = computed(() => props.overview.netWorth)
 const visibleAccounts = computed(() => props.overview.accounts.filter(account => account.included))
 const debtAmount = value => value.startsWith('-') ? value.slice(1) : value
@@ -170,8 +176,8 @@ const orderedStats = computed(() => balanceOrder.value.map(id => stats[id]))
     <NetWorthChart v-if="widget==='chart'" :revision="overview" />
 
     <SpendingCard v-if="widget==='categories' || widget==='spending'" :categories="widget==='categories'"
-      :months="months" :imports="imports" :error="spendingError"
-      :can-import="!!oldest && overview.configured" :busy="busy" @history="$emit('history')" />
+      :months="months" :imports="complete" :error="spendingError"
+      :next-dates="overview.configured ? nextDates : ''" :busy="busy" @history="$emit('history')" />
 
     <!-- Accounts -->
     <section v-if="widget==='accounts'" class="space-y-4 pt-4">
@@ -215,25 +221,42 @@ const orderedStats = computed(() => balanceOrder.value.map(id => stats[id]))
       <CardContent class="flex flex-col gap-4 p-5 md:flex-row md:items-start">
         <div class="grid size-11 flex-none place-items-center rounded-lg border-2 border-edge bg-card text-violet-ink"><CalendarDays class="size-5" /></div>
         <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-2 font-heading text-base font-bold">Go back in time <Badge v-if="oldest" variant="lime">In progress</Badge></div>
-          <p v-if="oldest" class="mt-1 text-xs leading-relaxed opacity-85">Requested since {{ date(oldest) }}. Import another month to go further back.</p>
-          <p v-else class="mt-1 text-xs leading-relaxed opacity-85">Your first sync requests the last month. You can add older months whenever you like.</p>
-          <p v-if="oldest" class="mt-1 text-[11px] opacity-70">Availability varies by institution. Requested dates may contain no transactions.</p>
+          <div class="flex flex-wrap items-center gap-2 font-heading text-base font-bold">
+            Go back in time
+            <Badge v-if="incomplete.length" variant="warning">{{ incomplete.length }} partial</Badge>
+          </div>
+          <p v-if="!overview.configured" class="mt-1 text-sm">
+            <RouterLink to="/settings" class="underline">Connect SimpleFIN</RouterLink> to import transactions.
+          </p>
+          <template v-else-if="nextDates">
+            <p class="mt-2 text-sm font-bold">Next import · {{ nextDates }}</p>
+            <p class="mt-1 text-xs">Requested since {{ date(oldest) }}. Includes five days of overlap to catch late postings.</p>
+          </template>
+          <p v-else class="mt-1 text-sm">Select Sync accounts to record your first date range. A partial sync is enough.</p>
+          <p v-if="incomplete.length" class="mt-2 text-xs leading-relaxed">
+            Some connections failed. You can keep importing older months and retry partial ranges after reconnecting.
+          </p>
           <Collapsible v-if="imports.length" v-slot="{ open }" class="mt-3">
             <CollapsibleTrigger as-child>
               <Button variant="link" size="sm" class="h-auto px-0 text-xs">View requested date ranges <ChevronDown :class="['transition-transform', { 'rotate-180': open }]" /></Button>
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <ul class="mt-2 grid gap-1.5 text-xs">
-                <li v-for="(item, index) in imports" :key="index" class="flex items-center gap-2">
+              <p class="my-2 text-xs">Dates are in UTC. Complete means SimpleFIN returned no warnings. Banks may provide less history.</p>
+              <ul class="divide-y divide-violet/20 text-xs">
+                <li v-for="(item, index) in [...incomplete, ...complete]" :key="index" class="flex flex-wrap items-center gap-2 py-2">
                   <span class="font-mono">{{ date(item.start) }} – {{ date(item.end - 1) }}</span>
-                  <Badge variant="outline" class="border-violet/40 text-violet-ink">{{ item.kind === 'sync' ? 'Sync' : 'History' }}</Badge>
+                  <span>{{ item.kind === 'sync' ? 'Sync' : item.kind === 'retry' ? 'Retry' : 'History' }}</span>
+                  <Badge :variant="item.retryId ? 'warning' : 'lime'">{{ item.retryId ? 'Partial' : 'Complete' }}</Badge>
+                  <Button v-if="item.retryId" size="sm" variant="outline" :disabled="!!busy || !overview.configured"
+                    :aria-label="'Retry ' + date(item.start) + ' through ' + date(item.end - 1)" @click="$emit('history', item.retryId)">
+                    {{ busy === 'retry-' + item.retryId ? 'Retrying…' : 'Retry' }}
+                  </Button>
                 </li>
               </ul>
             </CollapsibleContent>
           </Collapsible>
         </div>
-        <Button variant="outline" class="h-auto min-h-10 whitespace-normal" :disabled="!!busy || !oldest || !overview.configured" @click="$emit('history')">
+        <Button variant="outline" class="h-auto min-h-10 whitespace-normal" :disabled="!!busy || !nextDates || !overview.configured" @click="$emit('history')">
           <ArrowLeft :class="{ 'animate-pulse': busy === 'history' }" /> {{ busy === 'history' ? 'Importing… this may take a few minutes' : 'Import previous month' }}
         </Button>
       </CardContent>

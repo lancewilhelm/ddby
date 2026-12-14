@@ -26,6 +26,9 @@ func (c limitedClient) Do(r *http.Request) (*http.Response, error) {
 	return c.client.Do(r)
 }
 func (s *Server) runImport(ctx context.Context, action string) (warnings []string, status int, err error) {
+	return s.runImportRequest(ctx, action, 0)
+}
+func (s *Server) runImportRequest(ctx context.Context, action string, retry int64) (warnings []string, status int, err error) {
 	if !s.syncing.CompareAndSwap(false, true) {
 		return nil, 409, errors.New("An import is already in progress.")
 	}
@@ -58,6 +61,8 @@ func (s *Server) runImport(ctx context.Context, action string) (warnings []strin
 	client := limitedClient{s.db, s.httpClient}
 	if accessErr != nil {
 		err = errors.New("Could not read SimpleFIN configuration.")
+	} else if action == "history" && retry > 0 {
+		warnings, err = simplefin.RetryPartial(ctx, s.db, client, access, retry)
 	} else if action == "history" {
 		warnings, err = simplefin.ImportOlder(ctx, s.db, client, access, 0)
 	} else if access != "" {
@@ -74,6 +79,10 @@ func (s *Server) runImport(ctx context.Context, action string) (warnings []strin
 		var saved bool
 		if e := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM net_worth_snapshots WHERE id>? AND reason IN ('sync','history_import'))", before).Scan(&saved); e == nil && saved {
 			state, detail = "partial", "Earlier chunks saved. A later request failed."
+		}
+		if errors.Is(err, simplefin.ErrRangeGone) {
+			status = 409
+			detail = err.Error()
 		}
 		if errors.Is(err, simplefin.ErrBudget) {
 			detail = err.Error()

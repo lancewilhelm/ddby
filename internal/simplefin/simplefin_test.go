@@ -222,7 +222,7 @@ func TestProviderErrorsWithNoAccountsAndMalformedDataDoNotRecordImport(t *testin
 	}
 }
 
-func TestPartialProviderErrorsSaveHealthyAccountsButLeaveRangeUnrecorded(t *testing.T) {
+func TestPartialProviderErrorsSaveHealthyAccountsAndPreserveSyncCheckpoint(t *testing.T) {
 	sqlDB := openMemDB(t)
 	ctx := context.Background()
 
@@ -267,7 +267,7 @@ func TestPartialProviderErrorsSaveHealthyAccountsButLeaveRangeUnrecorded(t *test
 		t.Fatalf("state = balance:%s tx:%d snaps:%d/%d maxEnd:%d", balance, txCount, snapshotsAfter, snapshotsBefore, maxEnd)
 	}
 
-	// Next clean sync covers from lookback again and updates MAX(end).
+	// Next clean sync covers the entire partial window and updates MAX(end).
 	var starts []int64
 	cleanWarnings, err := simplefin.SyncLatest(ctx, sqlDB, roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		s, _ := strconv.ParseInt(req.URL.Query().Get("start-date"), 10, 64)
@@ -280,8 +280,8 @@ func TestPartialProviderErrorsSaveHealthyAccountsButLeaveRangeUnrecorded(t *test
 	if len(cleanWarnings) != 0 {
 		t.Fatalf("expected no warnings, got %v", cleanWarnings)
 	}
-	if starts[0] != testNow+2*86400-14*86400 {
-		t.Fatalf("start = %d, want %d", starts[0], testNow+2*86400-14*86400)
+	if starts[0] != testNow+86400-14*86400 {
+		t.Fatalf("start = %d, want %d", starts[0], testNow+86400-14*86400)
 	}
 	_ = sqlDB.QueryRow("SELECT MAX(end) FROM imports").Scan(&maxEnd)
 	if maxEnd != testNow+2*86400+1 {

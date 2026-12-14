@@ -168,6 +168,14 @@ CREATE TABLE IF NOT EXISTS net_worth_snapshot_accounts (
 	sign_mode TEXT,
 	PRIMARY KEY (snapshot_id, account_key)
 );
+CREATE TABLE IF NOT EXISTS partial_imports (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ start INTEGER NOT NULL,
+ end INTEGER NOT NULL,
+ kind TEXT NOT NULL,
+ completed_at INTEGER NOT NULL,
+ UNIQUE(start,end)
+);
 CREATE TABLE IF NOT EXISTS imports (
 	id INTEGER PRIMARY KEY,
 	start INTEGER NOT NULL,
