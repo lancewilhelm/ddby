@@ -12,6 +12,7 @@ import (
 )
 
 func (s *Server) planning(mux *http.ServeMux) {
+	s.reviewRoutes(mux)
 	mux.HandleFunc("PUT /api/split", s.wrapAPI(func(w http.ResponseWriter, r *http.Request) {
 		var input ledger.Split
 		if !decodeJSONBody(w, r, &input) {
@@ -50,7 +51,7 @@ func (s *Server) planning(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("GET /api/review", s.wrapAPI(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
-		items, err := ledger.Inbox(ctx, s.db)
+		items, err := ledger.ReviewItems(ctx, s.db, r.URL.Query().Get("audit") == "1")
 		if err != nil {
 			s.writeDomainError(w, err)
 			return
@@ -62,7 +63,7 @@ func (s *Server) planning(mux *http.ServeMux) {
 		}
 		now := time.Now()
 		ai, provider, _ := s.reviewModel(r, false)
-		writeJSON(w, 200, map[string]any{"items": items, "weekly": report.Brief(now, false), "monthly": report.Brief(now, true), "alerts": report.Alerts, "ai": ai.Enabled(), "aiProvider": provider})
+		writeJSON(w, 200, map[string]any{"items": items, "categories": ledger.StandardCategories, "weekly": report.Brief(now, false), "monthly": report.Brief(now, true), "alerts": report.Alerts, "ai": ai.Enabled(), "aiProvider": provider})
 	}))
 	mux.HandleFunc("POST /api/assistant", s.wrapAPI(s.assistant))
 }
@@ -70,17 +71,33 @@ func (s *Server) planning(mux *http.ServeMux) {
 func (s *Server) assistant(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Merchant, Question, Provider string
+		Merchants                    []string
 		Interpret                    bool
 	}
-	if !decodeJSONBody(w, r, &input) {
+	if !decodeLimitedBody(w, r, &input, 16<<10) {
 		return
 	}
 	input.Question = strings.TrimSpace(input.Question)
 	input.Merchant = strings.TrimSpace(input.Merchant)
 	var data any
 	var task, source string
-	categories := []string{"Dining", "Groceries", "Shopping", "Transport", "Subscriptions", "Housing", "Utilities", "Income", "Health", "Travel", "Entertainment", "Other"}
+	categories := ledger.StandardCategories
 	switch {
+	case len(input.Merchants) > 0:
+		if len(input.Merchants) > 12 || input.Merchant != "" || input.Question != "" || input.Provider == "" {
+			writeJSON(w, 400, map[string]string{"error": "Choose up to 12 merchants and a provider."})
+			return
+		}
+		indexed := make(map[int]string)
+		for i, m := range input.Merchants {
+			if len(m) > 500 || strings.TrimSpace(m) == "" {
+				writeJSON(w, 400, map[string]string{"error": "Invalid merchant name."})
+				return
+			}
+			indexed[i+1] = m
+		}
+		data = indexed
+		task = `Classify each numbered merchant. Return only a JSON array of objects like [{"index":1,"category":"Groceries","confidence":"High"}]. Include each index once. Confidence must be High for unambiguous merchants, Medium for likely matches, Low for ambiguous names. Use Other if unsure. Do not assume a transfer from a payment processor alone. Use only these categories: ` + strings.Join(categories, ", ")
 	case input.Question != "" && input.Merchant == "" && len(input.Question) <= 1000:
 		report, err := ledger.Insights(r.Context(), s.db)
 		if err != nil {
@@ -106,7 +123,7 @@ func (s *Server) assistant(w http.ResponseWriter, r *http.Request) {
 		task = "Answer the question briefly using only the supplied cash flow and category totals. Periods may be missing or incomplete. Separate currencies. State when data is unavailable. Do not give financial advice."
 	case input.Merchant != "" && len(input.Merchant) <= 500 && input.Question == "":
 		data = map[string]string{"merchant": input.Merchant}
-		task = "Classify the merchant. A restaurant is Dining. Choose one category: " + strings.Join(categories, ", ") + "."
+		task = "Classify the merchant. A restaurant is Dining & Drinks. Choose one category: " + strings.Join(categories, ", ") + "."
 	default:
 		writeJSON(w, 400, map[string]string{"error": "Enter one merchant or a question up to 1000 bytes."})
 		return
@@ -137,6 +154,15 @@ func (s *Server) assistant(w http.ResponseWriter, r *http.Request) {
 			msg = "Reconnect ChatGPT in Settings."
 		}
 		writeJSON(w, 502, map[string]string{"error": msg + " No API key was used."})
+		return
+	}
+	if len(input.Merchants) > 0 {
+		predictions, ok := classifications(answer, len(input.Merchants))
+		if err != nil || !ok {
+			writeJSON(w, 502, map[string]string{"error": "No valid category estimates for this batch. Try again or choose a different model."})
+			return
+		}
+		writeJSON(w, 200, predictions)
 		return
 	}
 	if input.Merchant != "" {

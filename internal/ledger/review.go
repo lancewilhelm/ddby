@@ -1,55 +1,12 @@
 package ledger
 
 import (
-	"context"
 	"fmt"
 	"github.com/lancewilhelm/ddby/internal/decimal"
 	"sort"
 	"strings"
 	"time"
 )
-
-type Suggestion struct {
-	Account     string `json:"account"`
-	ID          string `json:"id"`
-	Merchant    string `json:"merchant"`
-	Description string `json:"description"`
-	Category    string `json:"category"`
-	Currency    string `json:"currency"`
-	Amount      string `json:"amount"`
-	Posted      int64  `json:"posted"`
-}
-
-func Inbox(ctx context.Context, q DBTX) ([]Suggestion, error) {
-	rows, err := q.QueryContext(ctx, `SELECT account_key,id,description,category,source,currency,amount,posted FROM entries JOIN accounts ON key=account_key WHERE pending=0 AND source IN ('Manual','Unmatched') ORDER BY posted DESC,id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	learned := map[string]string{}
-	result := []Suggestion{}
-	for rows.Next() {
-		var s Suggestion
-		var source string
-		if err := rows.Scan(&s.Account, &s.ID, &s.Description, &s.Category, &source, &s.Currency, &s.Amount, &s.Posted); err != nil {
-			return nil, err
-		}
-		s.Merchant = Merchant(s.Description)
-		if source == "Manual" {
-			if previous, ok := learned[s.Merchant]; ok && previous != s.Category {
-				learned[s.Merchant] = ""
-			} else {
-				learned[s.Merchant] = s.Category
-			}
-		} else {
-			result = append(result, s)
-		}
-	}
-	for i := range result {
-		result[i].Category = learned[result[i].Merchant]
-	}
-	return result, rows.Err()
-}
 
 // Brief summarizes the most recently completed UTC period.
 func (r Report) Brief(now time.Time, monthly bool) string {

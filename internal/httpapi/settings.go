@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/lancewilhelm/ddby/internal/integrations"
+	"github.com/lancewilhelm/ddby/internal/ledger"
 )
 
 // Browser settings select known destinations. Custom endpoints and credentials
@@ -50,11 +51,21 @@ func (s *Server) modelConfig() (integrations.AI, string, error) {
 }
 
 func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
+	var auto bool
+	if s.db != nil {
+		enabled, err := ledger.AutoEnabled(r.Context(), s.db)
+		if err != nil {
+			s.writeDomainError(w, err)
+			return
+		}
+		auto = enabled
+	}
 	ai, provider, err := s.modelConfig()
 	writeJSON(w, 200, map[string]any{
-		"ai":          map[string]any{"enabled": ai.Enabled(), "provider": provider, "model": ai.Model, "error": err != nil},
-		"chatgpt":     s.planStatus(r),
-		"syncSeconds": int64(s.interval.Seconds()),
+		"ai":             map[string]any{"enabled": ai.Enabled(), "provider": provider, "model": ai.Model, "error": err != nil},
+		"autoCategorize": auto,
+		"chatgpt":        s.planStatus(r),
+		"syncSeconds":    int64(s.interval.Seconds()),
 	})
 }
 

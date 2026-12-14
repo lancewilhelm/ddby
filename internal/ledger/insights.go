@@ -57,7 +57,7 @@ func Insights(ctx context.Context, q DBTX) (Report, error) {
 	report := Report{Months: []Month{}, Weeks: []Month{}, Recurring: []Recurring{}, Paychecks: []Recurring{}, Alerts: []Alert{}}
 	rows, err := q.QueryContext(ctx, `SELECT t.account_key,a.name,a.currency,t.description,t.category,t.posted,t.amount,t.source
  FROM entries t JOIN accounts a ON a.key=t.account_key
- WHERE t.pending=0 AND t.category <> 'Transfer' COLLATE NOCASE ORDER BY t.posted,t.id,t.account_key`)
+ WHERE t.pending=0 AND lower(t.category) NOT IN ('transfer','transfers') ORDER BY t.posted,t.id,t.account_key`)
 	if err != nil {
 		return report, err
 	}

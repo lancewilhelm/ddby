@@ -370,6 +370,12 @@ func SaveImport(ctx context.Context, sqlDB *sql.DB, data *AccountSet, start, end
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	// Posted rows survive overlap imports. New inserts get a higher rowid,
+	// even when pending copies are cleared and replaced.
+	var before int64
+	if err := tx.QueryRowContext(ctx, "SELECT coalesce(max(rowid),0) FROM transactions WHERE pending=0").Scan(&before); err != nil {
+		return err
+	}
 	accountStmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO accounts (key, name, institution, currency, balance, available_balance, balance_date)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -487,6 +493,9 @@ func SaveImport(ctx context.Context, sqlDB *sql.DB, data *AccountSet, start, end
 	}
 
 	if err := ledger.MatchTransfers(ctx, tx); err != nil {
+		return err
+	}
+	if err := ledger.CategorizeNew(ctx, tx, before); err != nil {
 		return err
 	}
 	reason := "history_import"

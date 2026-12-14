@@ -737,7 +737,7 @@ func ListTransactions(ctx context.Context, q DBTX, filter TransactionFilter) ([]
 	case "in":
 		where = append(where, "CAST(t.amount AS REAL) > 0")
 	case "spending":
-		where = append(where, "t.pending=0 AND t.category <> 'Transfer' COLLATE NOCASE AND CAST(t.amount AS REAL) < 0")
+		where = append(where, "t.pending=0 AND lower(t.category) NOT IN ('transfer','transfers') AND CAST(t.amount AS REAL) < 0")
 	case "out":
 		where = append(where, "CAST(t.amount AS REAL) < 0")
 	}
