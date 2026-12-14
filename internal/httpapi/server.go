@@ -287,9 +287,14 @@ func (s *Server) handleTransactions(w http.ResponseWriter, r *http.Request) {
 		s.writeInternalError(w, "list transactions", err)
 		return
 	}
+	names, err := ledger.CategoryNames(r.Context(), s.db)
+	if err != nil {
+		s.writeInternalError(w, "list category names", err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"transactions": rows,
-		"categories":   ledger.StandardCategories,
+		"categories":   names,
 		"count":        count,
 		"offset":       clampedOffset,
 	})

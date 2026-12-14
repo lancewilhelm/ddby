@@ -71,3 +71,36 @@ func SetCategory(ctx context.Context, q DBTX, e CategoryEdit) error {
 	}
 	return nil
 }
+
+// CategoryNames includes saved labels beyond the current transaction page.
+// Keep the fixed list used by AI separate from personal category names.
+func CategoryNames(ctx context.Context, q DBTX) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `
+ SELECT category FROM category_overrides
+ UNION SELECT category FROM category_rules
+ UNION SELECT category FROM allocations
+ UNION SELECT category FROM automatic_categories
+ UNION SELECT 'Transfer' WHERE EXISTS(SELECT 1 FROM transfer_pairs)
+ ORDER BY category COLLATE NOCASE`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	names := append([]string(nil), StandardCategories...)
+	seen := map[string]bool{"uncategorized": true}
+	for _, name := range names {
+		seen[strings.ToLower(name)] = true
+	}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		k := strings.ToLower(name)
+		if !seen[k] {
+			names = append(names, name)
+			seen[k] = true
+		}
+	}
+	return names, rows.Err()
+}

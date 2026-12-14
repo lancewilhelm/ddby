@@ -1,9 +1,10 @@
 <script setup>
+import CategoryInput from '@/components/CategoryInput.vue'
 import { ref } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-const props = defineProps({ item: Object })
+const props = defineProps({ item: Object, categories: Array })
 const emit = defineEmits(['save'])
 const open = ref(false)
 const category = ref('')
@@ -53,10 +54,10 @@ function save(value) {
         <strong>Split {{ item.original }} {{ item.currency }}</strong>
         <p>Use positive amounts that add up to the full transaction.</p>
         <div v-for="(part, i) in parts" :key="i" class="grid grid-cols-2 gap-1">
-          <Input
+          <CategoryInput
             required
             v-model="part.category"
-            list="categories"
+            :categories="categories"
             placeholder="Category"
             :aria-label="'Category ' + (i + 1)"
           />
@@ -80,7 +81,7 @@ function save(value) {
         <p v-if="item.pending">You can set a merchant rule now or edit this charge once it posts.</p>
         <label v-else class="flex items-center gap-2"><input v-model="rule" type="checkbox" /> Apply a merchant rule</label>
         <label v-if="rule">Description contains<Input v-model="pattern" maxlength="240" required /></label>
-        <label>Category<Input v-model="category" list="categories" maxlength="80" required /></label>
+        <label>Category<CategoryInput v-model="category" :categories="categories" maxlength="80" required /></label>
         <p v-if="rule" class="text-xs text-muted-foreground">
           This updates all matching transactions unless you assigned a category manually.
         </p>

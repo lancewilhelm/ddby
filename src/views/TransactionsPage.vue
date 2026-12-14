@@ -1,4 +1,5 @@
 <script setup>
+import CategoryInput from '@/components/CategoryInput.vue'
 import { computed, onMounted, ref } from 'vue'
 import {
   ArrowDownLeft,
@@ -36,16 +37,7 @@ const currency = ref(query.currency || '')
 const month = ref(query.month || '')
 const category = ref(query.category || '')
 const rules = ref([])
-const standard = ref([])
-const categories = computed(() =>
-  [
-    ...new Set([
-      ...standard.value,
-      ...rules.value.map((r) => r.category),
-      ...transactions.value.map((t) => t.category),
-    ]),
-  ].filter((c) => c !== 'Uncategorized'),
-)
+const categories = ref([])
 const original = ref('')
 function editRule(rule) {
   original.value = rule.pattern
@@ -91,7 +83,7 @@ async function loadTransactions(signal) {
     const result = await response.json()
     if (!response.ok) throw new Error(result.error || 'Something went wrong.')
     if (!signal.aborted) {
-      standard.value = result.categories
+      categories.value = result.categories
       transactions.value = result.transactions
       count.value = result.count
     }
@@ -153,11 +145,6 @@ onMounted(loadRules)
       <p class="mt-1 text-sm text-muted-foreground">Each split appears as a separate row. The total above counts original transactions.</p>
     </div>
 
-    <datalist id="filter-categories">
-      <option value="Uncategorized" />
-      <option v-for="c in categories" :key="c" :value="c" />
-    </datalist>
-    <datalist id="categories"><option v-for="c in categories" :key="c" :value="c" /></datalist>
     <div class="flex items-start justify-between gap-3 text-sm">
       <details class="min-w-0 flex-1">
         <summary class="cursor-pointer font-bold">Merchant rules ({{ rules.length }})</summary>
@@ -175,11 +162,11 @@ onMounted(loadRules)
             required
             maxlength="240"
           />
-          <Input
+          <CategoryInput
             v-model="label"
             placeholder="Category"
             aria-label="Rule category"
-            list="categories"
+            :categories="categories"
             required
             maxlength="80"
           />
@@ -247,7 +234,7 @@ onMounted(loadRules)
               <Label for="filter-currency">Currency</Label>
               <Input id="filter-currency" v-model="currency" maxlength="3" placeholder="All currencies" />
               <Label for="filter-category">Category</Label>
-              <Input id="filter-category" v-model="category" list="filter-categories" placeholder="All categories" />
+              <CategoryInput id="filter-category" v-model="category" filter :categories="['Uncategorized', ...categories]" placeholder="All categories" />
               <Label for="filter-month">Month</Label>
               <Input id="filter-month" v-model="month" type="month" />
             </div>
@@ -290,7 +277,7 @@ onMounted(loadRules)
                     {{ incoming(item) ? 'Money in' : 'Money out' }}
                   </small>
                   <small v-if="item.merchant !== item.description.toUpperCase()" class="text-xs">{{ item.merchant }}</small>
-                  <CategoryEditor :item="item" @save="save" />
+                  <CategoryEditor :categories="categories" :item="item" @save="save" />
                 </span>
               </div>
             </TableCell>

@@ -61,9 +61,14 @@ func (s *Server) planning(mux *http.ServeMux) {
 			s.writeDomainError(w, err)
 			return
 		}
+		names, err := ledger.CategoryNames(r.Context(), s.db)
+		if err != nil {
+			s.writeInternalError(w, "list category names", err)
+			return
+		}
 		now := time.Now()
 		ai, provider, _ := s.reviewModel(r, false)
-		writeJSON(w, 200, map[string]any{"items": items, "categories": ledger.StandardCategories, "weekly": report.Brief(now, false), "monthly": report.Brief(now, true), "alerts": report.Alerts, "ai": ai.Enabled(), "aiProvider": provider})
+		writeJSON(w, 200, map[string]any{"items": items, "categories": names, "weekly": report.Brief(now, false), "monthly": report.Brief(now, true), "alerts": report.Alerts, "ai": ai.Enabled(), "aiProvider": provider})
 	}))
 	mux.HandleFunc("POST /api/assistant", s.wrapAPI(s.assistant))
 }

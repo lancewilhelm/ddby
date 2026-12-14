@@ -1,4 +1,5 @@
 <script setup>
+import CategoryInput from '@/components/CategoryInput.vue'
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
@@ -31,9 +32,6 @@ const key = (i) =>
     i.source === 'Unmatched' ? '' : i.category,
   ])
 const draft = (i) => drafts.value[key(i)]
-const categories = computed(() => [
-  ...new Set([...props.data.categories, ...props.data.items.map((i) => i.category).filter(Boolean)]),
-])
 watch(
   () => props.data,
   (data) => {
@@ -255,9 +253,6 @@ function approve(single) {
             : "You're all caught up."
       }}
     </p>
-    <datalist id="review-categories">
-      <option v-for="c in categories" :key="c">{{ c }}</option>
-    </datalist>
     <form
       v-for="item in filtered.slice(0, limit)"
       :key="key(item)"
@@ -283,15 +278,15 @@ function approve(single) {
         <span>{{ draft(item).source }}</span>
       </div>
       <div class="grid min-w-0 grid-cols-2 gap-2 sm:flex">
-        <Input
+        <CategoryInput
           class="col-span-2 min-w-0 flex-1"
           :disabled="busy"
           aria-label="Suggested category"
           placeholder="Choose a category"
           maxlength="80"
-          list="review-categories"
+          :categories="data.categories"
           v-model="draft(item).category"
-          @input="markEdited(item)"
+          @update:model-value="markEdited(item)"
           required
         />
         <Button
