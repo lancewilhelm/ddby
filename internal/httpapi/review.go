@@ -105,7 +105,7 @@ func (s *Server) approveReview(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err == sql.ErrNoRows || source != e.Source || current != e.Current || strings.TrimSpace(e.Category) == "" {
-			writeJSON(w, 409, map[string]string{"error": "A transaction changed. Nothing was saved. Reload Review and try again."})
+			writeJSON(w, 409, map[string]string{"error": "A transaction changed. Nothing was saved. Reload Transactions and try again."})
 			return
 		}
 		if err := ledger.SetCategory(ctx, tx, ledger.CategoryEdit{Account: e.Account, ID: e.ID, Category: e.Category}); err != nil {

@@ -66,9 +66,18 @@ func (s *Server) planning(mux *http.ServeMux) {
 			s.writeInternalError(w, "list category names", err)
 			return
 		}
+		ai, provider, _ := s.reviewModel(r, false)
+		writeJSON(w, 200, map[string]any{"items": items, "categories": names, "alerts": report.Alerts, "ai": ai.Enabled(), "aiProvider": provider})
+	}))
+	mux.HandleFunc("GET /api/briefings", s.wrapAPI(func(w http.ResponseWriter, r *http.Request) {
+		report, err := ledger.Insights(r.Context(), s.db)
+		if err != nil {
+			s.writeDomainError(w, err)
+			return
+		}
 		now := time.Now()
 		ai, provider, _ := s.reviewModel(r, false)
-		writeJSON(w, 200, map[string]any{"items": items, "categories": names, "weekly": report.Brief(now, false), "monthly": report.Brief(now, true), "alerts": report.Alerts, "ai": ai.Enabled(), "aiProvider": provider})
+		writeJSON(w, 200, map[string]any{"weekly": report.Brief(now, false), "monthly": report.Brief(now, true), "ai": ai.Enabled(), "aiProvider": provider})
 	}))
 	mux.HandleFunc("POST /api/assistant", s.wrapAPI(s.assistant))
 }
@@ -139,7 +148,7 @@ func (s *Server) assistant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if (input.Provider != "" || provider == "chatgpt") && input.Provider != provider {
-		writeJSON(w, 409, map[string]string{"error": "The AI provider changed. Reload Review before trying again."})
+		writeJSON(w, 409, map[string]string{"error": "The AI provider changed. Reload the page before trying again."})
 		return
 	}
 	if !ai.Enabled() {

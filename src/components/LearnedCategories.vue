@@ -1,10 +1,9 @@
 <script setup>
 import { computed, ref, onMounted, watch } from 'vue'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import CategoryInput from './CategoryInput.vue'
-import MerchantRules from './MerchantRules.vue'
+import CategoryBadge from './CategoryBadge.vue'
 import { read } from '../workspace.js'
 
 defineProps({ categories: Array })
@@ -38,6 +37,7 @@ async function load() {
   rules.value = await read('review/rules')
 }
 onMounted(() => load().catch((e) => (error.value = e.message)))
+defineExpose({ reload: () => load().catch((e) => (error.value = e.message)) })
 async function save({ merchant, direction, currency }, action) {
   busy.value = true
   error.value = ''
@@ -58,12 +58,11 @@ async function save({ merchant, direction, currency }, action) {
 }
 </script>
 <template>
-  <Card class="min-w-0 gap-4 p-4 sm:p-5">
-    <MerchantRules :categories="categories" @changed="emit('changed')" @error="error = $event" />
-    <p v-if="error" role="alert">{{ error }}</p>
-    <div class="border-t pt-4">
-      <h2 class="text-lg font-bold">Learned categories · {{ filtered.length }}</h2>
-      <p class="mt-1 text-muted-foreground">
+  <details class="min-w-0 flex-1">
+    <summary class="cursor-pointer font-bold">Learned categories ({{ rules.length }})</summary>
+    <p v-if="error" role="alert" class="mt-3 text-destructive">{{ error }}</p>
+    <div class="my-3">
+      <p class="text-muted-foreground">
         Three consistent approvals can give a match high confidence. Mixed choices need review. Editing sets a
         high-confidence category. Disabling stops local suggestions until you restore them. Saved transactions stay
         as they are.
@@ -72,7 +71,7 @@ async function save({ merchant, direction, currency }, action) {
         >Manage automatic categorization on sync</RouterLink
       >
     </div>
-    <div class="flex flex-wrap gap-2">
+    <div class="mb-1 flex flex-wrap gap-2">
       <Input
         class="min-w-0 flex-1 basis-48"
         v-model="search"
@@ -112,8 +111,9 @@ async function save({ merchant, direction, currency }, action) {
         <Button type="button" variant="ghost" @click="editing = null">Cancel</Button>
       </form>
       <template v-else>
-        <div class="min-w-0 flex-1 basis-40">
-          <p class="break-all font-semibold">{{ r.category || 'Multiple categories' }}</p>
+        <div class="grid min-w-0 flex-1 basis-40 justify-items-start gap-1">
+          <CategoryBadge v-if="r.category" :category="r.category" />
+          <p v-else class="font-semibold">Multiple categories</p>
           <span class="text-xs text-muted-foreground"
             >{{ r.status }}{{ r.confidence ? ' · ' + r.confidence + ' confidence' : '' }}</span
           >
@@ -145,6 +145,6 @@ async function save({ merchant, direction, currency }, action) {
         </div>
       </template>
     </div>
-    <Button v-if="filtered.length > limit" variant="outline" @click="limit += 20">Show more</Button>
-  </Card>
+    <Button v-if="filtered.length > limit" variant="outline" class="mt-3" @click="limit += 20">Show more</Button>
+  </details>
 </template>

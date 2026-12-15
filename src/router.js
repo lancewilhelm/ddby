@@ -7,7 +7,7 @@ export const router = createRouter({
   routes: [
     { path: '/settings', alias: '/auth/callback', name: 'settings', component: () => import('./views/SettingsPage.vue') },
     { path: '/planning', name: 'planning', component: () => import('./views/PlanningPage.vue') },
-    { path: '/review', name: 'review', component: () => import('./views/ReviewPage.vue') },
+    { path: '/review', redirect: { name: 'transactions', query: { view: 'review' } } },
     { path: '/insights', name: 'insights', component: () => import('./views/InsightsPage.vue') },
     { path: '/activity', name: 'activity', component: () => import('./views/ActivityPage.vue') },
     { path: '/', name: 'overview', component: OverviewPage },

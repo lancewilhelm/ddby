@@ -175,7 +175,7 @@ async function save(remove = false) {
           /></span>
           <div class="min-w-0 basis-[calc(100%-3.25rem)] sm:flex-1">
             <h2 class="font-heading text-base font-bold">AI assistance</h2>
-            <p class="text-xs text-muted-foreground">Category suggestions and optional answers in Review</p>
+            <p class="text-xs text-muted-foreground">Category suggestions on Transactions and optional answers in Insights</p>
           </div>
         </div>
         <ChatGPTPlan v-if="settings" :plan="settings.chatgpt" @update="settings.chatgpt = $event" />
@@ -269,9 +269,9 @@ async function save(remove = false) {
           />
         </label>
         <p class="text-xs leading-relaxed text-muted-foreground">
-          Applies to everyone. New posted transactions, including history imports, use high-confidence matches from three or more consistent approvals or a category you set in Review → Rules. Manual choices, rules, splits and
+          Applies to everyone. New posted transactions, including history imports, use high-confidence matches from three or more consistent approvals or a learned category you set on Transactions. Manual choices, rules, splits and
           paired transfers take priority. No AI calls are made during sync.
-          <RouterLink class="underline" to="/review">Review transactions</RouterLink>
+          <RouterLink class="underline" :to="{ name: 'transactions', query: { view: 'review' } }">Review transactions</RouterLink>
         </p>
       </section>
       <div v-if="settings" class="flex flex-wrap items-center gap-3 p-4 sm:p-6">

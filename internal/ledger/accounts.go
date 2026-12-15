@@ -170,6 +170,9 @@ type TransactionFilter struct {
 	Direction string
 	Month     string
 	Offset    int
+	// Only limits results to these account key and transaction id pairs when
+	// it is not nil. An empty, non-nil slice matches nothing.
+	Only [][2]string
 }
 
 // ListAccounts returns all accounts joined with settings and source.
@@ -742,6 +745,16 @@ func ListTransactions(ctx context.Context, q DBTX, filter TransactionFilter) ([]
 		where = append(where, "t.pending=0 AND lower(t.category) NOT IN ('transfer','transfers') AND CAST(t.amount AS REAL) < 0")
 	case "out":
 		where = append(where, "CAST(t.amount AS REAL) < 0")
+	}
+	if filter.Only != nil {
+		if len(filter.Only) == 0 {
+			where = append(where, "0")
+		} else {
+			where = append(where, "(t.account_key,t.id) IN (VALUES "+strings.TrimSuffix(strings.Repeat("(?,?),", len(filter.Only)), ",")+")")
+			for _, pair := range filter.Only {
+				params = append(params, pair[0], pair[1])
+			}
+		}
 	}
 	if monthPattern.MatchString(filter.Month) {
 		if startTime, err := time.Parse("2006-01", filter.Month); err == nil {

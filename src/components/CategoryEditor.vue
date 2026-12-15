@@ -1,5 +1,6 @@
 <script setup>
 import CategoryInput from '@/components/CategoryInput.vue'
+import CategoryBadge from './CategoryBadge.vue'
 import { ref } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -43,10 +44,11 @@ function save(value) {
   <Popover :open="open" @update:open="start">
     <PopoverTrigger as-child>
       <button
-        class="w-fit max-w-48 truncate text-left text-xs font-semibold text-violet-ink underline decoration-dotted underline-offset-2 dark:text-violet"
-        :title="item.matched || item.source"
+        class="w-fit max-w-full rounded-md text-left transition-[filter] hover:brightness-95 dark:hover:brightness-110"
+        :title="item.matched ? `${item.source}: ${item.matched}` : `Edit category (${item.source})`"
+        :aria-label="`Edit category: ${item.category}`"
       >
-        {{ item.category }} · {{ item.source }}
+        <CategoryBadge :category="item.category" />
       </button>
     </PopoverTrigger>
     <PopoverContent class="max-h-[75vh] w-72 overflow-y-auto">
