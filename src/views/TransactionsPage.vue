@@ -20,6 +20,7 @@ import { watchTransactions } from '../transactions.js'
 import { uncategorized } from '../categories.js'
 import CategoryEditor from '../components/CategoryEditor.vue'
 import { date, amount, money } from '../format.js'
+import { suggestTick, syncSuggest } from '../review-suggest.js'
 import { read } from '../workspace.js'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -162,6 +163,7 @@ async function loadReview() {
   try {
     const result = await read(auditing ? 'review?audit=1' : 'review')
     if (request !== version) return
+    if (result.suggest) syncSuggest(result.suggest)
     if (!auditing) inboxCount.value = result.items.length
     if (!categories.value.length) categories.value = result.categories
     review.value = { ...result, audit: auditing }
@@ -170,6 +172,7 @@ async function loadReview() {
   }
 }
 watch(() => props.overview, loadReview, { immediate: true })
+watch(suggestTick, loadReview)
 watch(audit, () => {
   confidence.value = ''
   loadReview()

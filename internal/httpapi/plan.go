@@ -261,7 +261,10 @@ func (p planRecord) hasModel(slug string) bool {
 }
 
 func (s *Server) reviewModel(r *http.Request, invoke bool) (integrations.AI, string, error) {
-	path := s.planPath(r)
+	return s.reviewModelAt(r.Context(), s.planPath(r), invoke)
+}
+
+func (s *Server) reviewModelAt(ctx context.Context, path string, invoke bool) (integrations.AI, string, error) {
 	if path != "" {
 		defer s.planLock(path)()
 		p, err := loadPlan(path)
@@ -273,7 +276,7 @@ func (s *Server) reviewModel(r *http.Request, invoke bool) (integrations.AI, str
 				return integrations.AI{}, "chatgpt", integrations.ErrGrant
 			}
 			if invoke {
-				if err := p.renew(r.Context(), path); err != nil {
+				if err := p.renew(ctx, path); err != nil {
 					return integrations.AI{}, "chatgpt", err
 				}
 			}

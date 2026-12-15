@@ -67,7 +67,7 @@ func (s *Server) planning(mux *http.ServeMux) {
 			return
 		}
 		ai, provider, _ := s.reviewModel(r, false)
-		writeJSON(w, 200, map[string]any{"items": items, "categories": names, "alerts": report.Alerts, "ai": ai.Enabled(), "aiProvider": provider})
+		writeJSON(w, 200, map[string]any{"items": items, "categories": names, "alerts": report.Alerts, "ai": ai.Enabled(), "aiProvider": provider, "suggest": s.suggestStatus()})
 	}))
 	mux.HandleFunc("GET /api/briefings", s.wrapAPI(func(w http.ResponseWriter, r *http.Request) {
 		report, err := ledger.Insights(r.Context(), s.db)
@@ -111,7 +111,7 @@ func (s *Server) assistant(w http.ResponseWriter, r *http.Request) {
 			indexed[i+1] = m
 		}
 		data = indexed
-		task = `Classify each numbered merchant. Return only a JSON array of objects like [{"index":1,"category":"Groceries","confidence":"High"}]. Include each index once. Confidence must be High for unambiguous merchants, Medium for likely matches, Low for ambiguous names. Use Other if unsure. Do not assume a transfer from a payment processor alone. Use only these categories: ` + strings.Join(categories, ", ")
+		task = batchClassifyTask()
 	case input.Question != "" && input.Merchant == "" && len(input.Question) <= 1000:
 		report, err := ledger.Insights(r.Context(), s.db)
 		if err != nil {

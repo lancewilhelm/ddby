@@ -119,6 +119,31 @@ CREATE TRIGGER IF NOT EXISTS invalidate_automatic_category AFTER UPDATE OF descr
  WHEN old.description<>new.description OR old.amount<>new.amount BEGIN
  DELETE FROM automatic_categories WHERE account_key=new.account_key AND id=new.id;
 END;
+CREATE TABLE IF NOT EXISTS ai_suggestions (
+ account_key TEXT NOT NULL,
+ id TEXT NOT NULL,
+ audit INTEGER NOT NULL DEFAULT 0,
+ category TEXT NOT NULL,
+ confidence TEXT NOT NULL,
+ PRIMARY KEY(account_key,id,audit),
+ FOREIGN KEY(account_key,id) REFERENCES transactions(account_key,id) ON DELETE CASCADE
+);
+CREATE TRIGGER IF NOT EXISTS clear_ai_suggestion_override AFTER INSERT ON category_overrides BEGIN
+ DELETE FROM ai_suggestions WHERE account_key=new.account_key AND id=new.id;
+END;
+CREATE TRIGGER IF NOT EXISTS clear_ai_suggestion_override_update AFTER UPDATE ON category_overrides BEGIN
+ DELETE FROM ai_suggestions WHERE account_key=new.account_key AND id=new.id;
+END;
+CREATE TRIGGER IF NOT EXISTS clear_ai_suggestion_override_delete AFTER DELETE ON category_overrides BEGIN
+ DELETE FROM ai_suggestions WHERE account_key=old.account_key AND id=old.id AND audit=1;
+END;
+CREATE TRIGGER IF NOT EXISTS clear_ai_suggestion_split AFTER INSERT ON allocations BEGIN
+ DELETE FROM ai_suggestions WHERE account_key=new.account_key AND id=new.id;
+END;
+CREATE TRIGGER IF NOT EXISTS invalidate_ai_suggestion AFTER UPDATE OF description,amount ON transactions
+ WHEN old.description<>new.description OR old.amount<>new.amount BEGIN
+ DELETE FROM ai_suggestions WHERE account_key=new.account_key AND id=new.id;
+END;
 CREATE VIEW IF NOT EXISTS matched_pairs AS
  SELECT p.*,a.name AS counterpart FROM transfer_pairs p
  JOIN accounts a ON a.key=p.peer

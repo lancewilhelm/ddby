@@ -183,6 +183,7 @@ func runServer(cfg config.Config) error {
 		TrustedOrigins: cfg.TrustedOrigins,
 		Logger:         logger,
 	})
+	defer handler.Close()
 
 	if frequency := os.Getenv("DDBY_BRIEFING"); frequency != "" {
 		channels := integrations.Channels()

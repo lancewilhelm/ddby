@@ -13,20 +13,29 @@ var StandardCategories = []string{
 }
 
 type Suggestion struct {
-	Account     string `json:"account"`
-	Name        string `json:"name"`
-	ID          string `json:"id"`
-	Merchant    string `json:"merchant"`
-	Description string `json:"description"`
-	Category    string `json:"category"`
-	Source      string `json:"source"`
-	Confidence  string `json:"confidence"`
-	Approvals   int    `json:"approvals"`
-	Currency    string `json:"currency"`
-	Amount      string `json:"amount"`
-	Posted      int64  `json:"posted"`
-	EditedRule  bool   `json:"editedRule,omitempty"`
-	row         int64
+	Account      string `json:"account"`
+	Name         string `json:"name"`
+	ID           string `json:"id"`
+	Merchant     string `json:"merchant"`
+	Description  string `json:"description"`
+	Category     string `json:"category"`
+	Source       string `json:"source"`
+	Confidence   string `json:"confidence"`
+	AICategory   string `json:"aiCategory,omitempty"`
+	AIConfidence string `json:"aiConfidence,omitempty"`
+	Approvals    int    `json:"approvals"`
+	Currency     string `json:"currency"`
+	Amount       string `json:"amount"`
+	Posted       int64  `json:"posted"`
+	EditedRule   bool   `json:"editedRule,omitempty"`
+	row          int64
+}
+
+type AISuggestion struct {
+	Account    string
+	ID         string
+	Category   string
+	Confidence string
 }
 
 func (s Suggestion) group() [3]string {
@@ -50,11 +59,16 @@ func ReviewItems(ctx context.Context, q DBTX, audit bool) ([]Suggestion, error) 
 			return nil, err
 		}
 	}
-	rows, err := q.QueryContext(ctx, `SELECT e.account_key,e.id,a.name,e.description,e.category,e.source,a.currency,e.amount,e.posted,t.rowid,coalesce(ac.approvals,0)
+	auditInt := 0
+	if audit {
+		auditInt = 1
+	}
+	rows, err := q.QueryContext(ctx, `SELECT e.account_key,e.id,a.name,e.description,e.category,e.source,a.currency,e.amount,e.posted,t.rowid,coalesce(ac.approvals,0),coalesce(ais.category,''),coalesce(ais.confidence,'')
  FROM entries e JOIN accounts a ON a.key=e.account_key JOIN transactions t USING(account_key,id)
  LEFT JOIN automatic_categories ac USING(account_key,id)
+ LEFT JOIN ai_suggestions ais ON ais.account_key=e.account_key AND ais.id=e.id AND ais.audit=?
  WHERE e.pending=0 AND ((? AND e.source IN ('Manual','Automatic','Rule')) OR (NOT ? AND e.source='Unmatched'))
- ORDER BY e.posted DESC,e.id,e.account_key`, audit, audit)
+ ORDER BY e.posted DESC,e.id,e.account_key`, auditInt, audit, audit)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +76,7 @@ func ReviewItems(ctx context.Context, q DBTX, audit bool) ([]Suggestion, error) 
 	items := []Suggestion{}
 	for rows.Next() {
 		var s Suggestion
-		if err := rows.Scan(&s.Account, &s.ID, &s.Name, &s.Description, &s.Category, &s.Source, &s.Currency, &s.Amount, &s.Posted, &s.row, &s.Approvals); err != nil {
+		if err := rows.Scan(&s.Account, &s.ID, &s.Name, &s.Description, &s.Category, &s.Source, &s.Currency, &s.Amount, &s.Posted, &s.row, &s.Approvals, &s.AICategory, &s.AIConfidence); err != nil {
 			return nil, err
 		}
 		s.Merchant = Merchant(s.Description)
@@ -83,10 +97,52 @@ func ReviewItems(ctx context.Context, q DBTX, audit bool) ([]Suggestion, error) 
 					s.Approvals = rule.Approvals
 				}
 			}
+			if s.Confidence == "High" {
+				s.AICategory, s.AIConfidence = "", ""
+			}
 		}
 		items = append(items, s)
 	}
 	return items, rows.Err()
+}
+
+func SaveAISuggestions(ctx context.Context, db *sql.DB, audit bool, items []AISuggestion) error {
+	if len(items) == 0 {
+		return nil
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	query := `INSERT OR REPLACE INTO ai_suggestions(account_key,id,audit,category,confidence)
+ SELECT account_key,id,0,?,? FROM entries
+ WHERE account_key=? AND id=? AND pending=0 AND source='Unmatched'`
+	if audit {
+		query = `INSERT OR REPLACE INTO ai_suggestions(account_key,id,audit,category,confidence)
+ SELECT account_key,id,1,?,? FROM entries
+ WHERE account_key=? AND id=? AND pending=0 AND source IN ('Manual','Automatic','Rule')`
+	}
+	stmt, err := tx.PrepareContext(ctx, query)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, item := range items {
+		if _, err := stmt.ExecContext(ctx, item.Category, item.Confidence, item.Account, item.ID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func ClearAISuggestions(ctx context.Context, q DBTX, audit bool) error {
+	auditInt := 0
+	if audit {
+		auditInt = 1
+	}
+	_, err := q.ExecContext(ctx, "DELETE FROM ai_suggestions WHERE audit=?", auditInt)
+	return err
 }
 
 func AutoEnabled(ctx context.Context, q DBTX) (bool, error) {

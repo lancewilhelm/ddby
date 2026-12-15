@@ -8,6 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { checkSuggestStatus } from './review-suggest.js'
 
 const route = useRoute()
 const overview = ref({ accounts: [], imports: [], transactionCount: 0, configured: null, netWorth: { groups: [], included: 0, unclassified: 0, excluded: 0, invalid: 0 } })
@@ -115,7 +116,10 @@ async function run(action, retryId) {
     await Promise.allSettled([loadOverview()])
   } finally { busy.value = '' }
 }
-onMounted(async () => { try { await loadOverview() } catch (e) { error.value = e.message } finally { loading.value = false } })
+onMounted(async () => {
+  checkSuggestStatus().catch(() => {})
+  try { await loadOverview() } catch (e) { error.value = e.message } finally { loading.value = false }
+})
 
 const navClass = active => [
   'flex md:h-11 items-center gap-3 rounded-lg border-2 md:px-3 text-sm font-semibold transition-[background-color,color,box-shadow]',

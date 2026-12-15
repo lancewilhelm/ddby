@@ -76,6 +76,10 @@ func (s *Server) reviewRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, *input.Enabled)
 	}))
 	mux.HandleFunc("PUT /api/review/approve", s.wrapAPI(s.approveReview))
+	mux.HandleFunc("POST /api/review/suggest", s.wrapAPI(s.startSuggest))
+	mux.HandleFunc("GET /api/review/suggest", s.wrapAPI(s.getSuggest))
+	mux.HandleFunc("DELETE /api/review/suggest", s.wrapAPI(s.stopSuggest))
+	mux.HandleFunc("DELETE /api/review/suggestions", s.wrapAPI(s.clearSuggestions))
 }
 
 func (s *Server) approveReview(w http.ResponseWriter, r *http.Request) {

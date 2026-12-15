@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -58,6 +59,11 @@ type Server struct {
 	trustedOrigins map[string]struct{}
 	logger         *slog.Logger
 	syncing        atomic.Bool
+	jobCtx         context.Context
+	jobCancel      context.CancelFunc
+	suggestMu      sync.Mutex
+	suggestSeq     int64
+	suggestJob     *suggestJob
 	handler        http.Handler
 }
 
@@ -82,6 +88,7 @@ func New(opts Options) *Server {
 		}
 	}
 
+	jobCtx, jobCancel := context.WithCancel(context.Background())
 	s := &Server{aiFile: opts.AIFile, tastyFile: opts.TastyFile, tasty: opts.Tasty, ai: opts.AI, interval: opts.Interval,
 		db:             opts.DB,
 		webFS:          opts.WebFS,
@@ -90,6 +97,8 @@ func New(opts Options) *Server {
 		httpClient:     httpClient,
 		trustedOrigins: trusted,
 		logger:         logger,
+		jobCtx:         jobCtx,
+		jobCancel:      jobCancel,
 	}
 
 	mux := http.NewServeMux()
@@ -125,6 +134,17 @@ func New(opts Options) *Server {
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handler.ServeHTTP(w, r)
+}
+
+// Close cancels background server jobs and waits for them to stop.
+func (s *Server) Close() {
+	s.jobCancel()
+	s.suggestMu.Lock()
+	job := s.suggestJob
+	s.suggestMu.Unlock()
+	if job != nil && job.doneCh != nil {
+		<-job.doneCh
+	}
 }
 
 func (s *Server) wrapAPI(next http.HandlerFunc) http.HandlerFunc {

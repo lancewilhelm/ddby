@@ -1,13 +1,14 @@
 <script setup>
 import CategoryInput from '@/components/CategoryInput.vue'
 import CategoryBadge from './CategoryBadge.vue'
-import { computed, ref, watch, onBeforeUnmount } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { ArrowDownLeft, ArrowUpRight, Check, Sparkles } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { date, amount } from '../format.js'
+import { clearAISuggestions, startSuggest, stopSuggest, suggestState } from '../review-suggest.js'
 import { read } from '../workspace.js'
 
 const props = defineProps({
@@ -23,9 +24,18 @@ const limit = ref(50)
 const error = ref('')
 const editing = ref(new Set())
 const busy = ref(false)
-const progress = ref('')
-let controller
-onBeforeUnmount(() => controller?.abort())
+const stopping = ref(false)
+const suggesting = computed(() => suggestState.value.running)
+const hasAISuggestions = computed(() => props.data.items.some((i) => Boolean(i.aiCategory)))
+const progress = computed(() => {
+  if (!suggestState.value.running) return ''
+  const counts = `${suggestState.value.completed} of ${suggestState.value.total} merchants reviewed`
+  if (suggestState.value.audit !== props.audit) {
+    return `${suggestState.value.audit ? 'Audit' : 'Inbox'} AI suggestions running: ${counts}`
+  }
+  return counts
+})
+const alertError = computed(() => error.value || (suggestState.value.audit === props.audit ? suggestState.value.error : ''))
 const key = (i) =>
   JSON.stringify([
     i.account,
@@ -44,18 +54,28 @@ watch(
   (data) => {
     for (const item of data.items) {
       const previous = draft(item)
-      if (previous?.edited && (previous.rule || previous.source !== 'AI estimate' || !learned(item))) continue
-      drafts.value[key(item)] = {
-        category: item.category,
-        confidence: item.confidence,
-        source: item.editedRule
-          ? 'Edited rule'
-          : item.approvals
-            ? item.approvals + (item.approvals === 1 ? ' matching approval' : ' matching approvals')
-            : '',
-        phrase: item.description,
-        rule: false,
-      }
+      if (previous?.edited) continue
+      drafts.value[key(item)] = item.aiCategory
+        ? {
+            category: item.aiCategory,
+            confidence: item.aiConfidence,
+            source: 'AI estimate',
+            phrase: item.description,
+            rule: false,
+            ai: true,
+          }
+        : {
+            category: item.category,
+            confidence: item.confidence,
+            source: item.editedRule
+              ? 'Edited rule'
+              : item.approvals
+                ? item.approvals + (item.approvals === 1 ? ' matching approval' : ' matching approvals')
+                : '',
+            phrase: item.description,
+            rule: false,
+            ai: false,
+          }
     }
   },
   { immediate: true },
@@ -93,7 +113,9 @@ const filtered = computed(() => {
   })
 })
 const high = computed(() => filtered.value.filter((i) => draft(i).confidence === 'High' && !draft(i).rule))
-const eligible = computed(() => filtered.value.filter((i) => i.merchant && !learned(i) && !draft(i).edited))
+const eligible = computed(() =>
+  filtered.value.filter((i) => i.merchant && !learned(i) && !draft(i).edited && !draft(i).ai),
+)
 async function run(fn) {
   if (busy.value) return
   busy.value = true
@@ -106,21 +128,17 @@ async function run(fn) {
   } finally {
     busy.value = false
     emit('busy', false)
-    progress.value = ''
   }
 }
 function markEdited(i) {
   editing.value.add(key(i))
-  Object.assign(draft(i), { source: 'Your choice', confidence: '', edited: true })
+  Object.assign(draft(i), { source: 'Your choice', confidence: '', edited: true, ai: false })
 }
-function suggest(single) {
-  const items = single ? [single] : eligible.value
-  const groups = new Map()
-  for (const item of items) {
-    if (!groups.has(item.merchant)) groups.set(item.merchant, [])
-    groups.get(item.merchant).push(item)
-  }
-  const names = [...groups.keys()]
+async function suggest(single) {
+  if (busy.value || suggesting.value) return
+  const items = single ? [single] : eligible.value.slice(0, 5000)
+  const names = [...new Set(items.map((item) => item.merchant).filter(Boolean))]
+  if (!names.length) return
   const provider = props.data.aiProvider
   if (
     !single &&
@@ -131,28 +149,43 @@ function suggest(single) {
         props.destination +
         ' in ' +
         Math.ceil(names.length / 12) +
-        ' requests? This may use plan allowance or API credits. Suggestions stay unsaved until you approve them.',
+        ' requests? This continues in the background if you leave the page and may use plan allowance or API credits. Suggestions stay unsaved until you approve them.',
     )
   )
     return
+  error.value = ''
+  if (single) {
+    draft(single).edited = false
+    editing.value.delete(key(single))
+  }
+  try {
+    await startSuggest({
+      items: items.map((i) => ({ account: i.account, id: i.id })),
+      provider,
+      audit: props.audit,
+    })
+  } catch (e) {
+    error.value = e.message
+  }
+}
+async function stop() {
+  if (stopping.value) return
+  stopping.value = true
+  error.value = ''
+  try {
+    await stopSuggest()
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    stopping.value = false
+  }
+}
+function clearEstimates() {
+  if (busy.value || suggesting.value || !confirm('Discard unsaved AI suggestions?')) return
   return run(async () => {
-    controller = new AbortController()
-    for (let offset = 0; offset < names.length; offset += 12) {
-      progress.value = offset + ' of ' + names.length + ' merchants reviewed'
-      const merchants = names.slice(offset, offset + 12)
-      const results = await read('assistant', { merchants, provider }, 'POST', controller.signal)
-      results.forEach((result, index) => {
-        for (const item of groups.get(merchants[index])) {
-          Object.assign(draft(item), {
-            category: result.category,
-            confidence: result.confidence,
-            source: 'AI estimate',
-            edited: true,
-          })
-        }
-      })
-    }
-    toast.success('Suggestions ready for review.')
+    await clearAISuggestions(props.audit)
+    await props.refresh()
+    toast.success('AI suggestions cleared.')
   })
 }
 function approve(single) {
@@ -212,8 +245,16 @@ const canApprove = (item) =>
         based on past approvals.
       </p>
       <div class="flex flex-wrap items-center gap-2">
-        <Button v-if="data.ai" variant="outline" size="sm" :disabled="busy || !eligible.length" @click="suggest()"
-          ><Sparkles /> AI suggest {{ eligible.length }}</Button
+        <Button v-if="hasAISuggestions" variant="ghost" size="sm" :disabled="busy || suggesting" @click="clearEstimates"
+          >Clear AI estimates</Button
+        >
+        <Button
+          v-if="data.ai"
+          variant="outline"
+          size="sm"
+          :disabled="busy || suggesting || !eligible.length"
+          @click="suggest()"
+          ><Sparkles /> AI suggest {{ Math.min(eligible.length, 5000) }}</Button
         >
         <RouterLink v-else to="/settings" class="text-xs font-semibold underline">Set up AI suggestions</RouterLink>
         <Button v-if="!audit" size="sm" :disabled="busy || !high.length" @click="approve()"
@@ -228,8 +269,8 @@ const canApprove = (item) =>
         match, including transfers. Other and non-transfer categories on payment-like descriptions stay at Medium.
         AI skips high-confidence local matches. AI confidence is an estimate.
         <template v-if="data.ai">
-          Only merchant names go to {{ destination }}. Suggest all skips edits and prior estimates. Leaving
-          Transactions clears unsaved suggestions.
+          Only merchant names go to {{ destination }}. Suggest all skips edits and prior estimates. Suggestions
+          continue in the background if you leave the page and stay unsaved until you approve them.
         </template>
         Review splits and paired transfers from the All view.
       </p>
@@ -241,9 +282,9 @@ const canApprove = (item) =>
       </p>
     </details>
     <div v-if="progress" role="status" class="flex items-center gap-2">
-      {{ progress }} <Button variant="ghost" size="sm" @click="controller.abort()">Stop</Button>
+      {{ progress }} <Button variant="ghost" size="sm" :disabled="stopping" @click="stop">Stop</Button>
     </div>
-    <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
+    <p v-if="alertError" role="alert" class="text-destructive">{{ alertError }}</p>
   </div>
 
   <Table>
@@ -318,7 +359,7 @@ const canApprove = (item) =>
                 variant="link"
                 size="sm"
                 class="h-auto px-0 text-[11px]"
-                :disabled="busy || !item.merchant"
+                :disabled="busy || suggesting || !item.merchant"
                 @click="suggest(item)"
                 ><Sparkles class="size-3" /> AI suggest</Button
               >
