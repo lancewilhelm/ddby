@@ -24,6 +24,7 @@ type Recurring struct {
 	Amount   string `json:"amount"`
 	Last     int64  `json:"last"`
 	Cadence  string `json:"cadence"`
+	key, id  string
 }
 type Report struct {
 	Weeks     []Month     `json:"weeks"`
@@ -55,7 +56,7 @@ func cadence(a, b, c int64) string {
 // payments so parts of one purchase cannot be mistaken for repeated charges.
 func Insights(ctx context.Context, q DBTX) (Report, error) {
 	report := Report{Months: []Month{}, Weeks: []Month{}, Recurring: []Recurring{}, Paychecks: []Recurring{}, Alerts: []Alert{}}
-	rows, err := q.QueryContext(ctx, `SELECT t.account_key,a.name,a.currency,t.description,t.category,t.posted,t.amount,t.source
+	rows, err := q.QueryContext(ctx, `SELECT t.account_key,t.id,a.name,a.currency,t.description,t.category,t.posted,t.amount,t.source
  FROM entries t JOIN accounts a ON a.key=t.account_key
  WHERE t.pending=0 AND lower(t.category) NOT IN ('transfer','transfers') ORDER BY t.posted,t.id,t.account_key`)
 	if err != nil {
@@ -67,7 +68,7 @@ func Insights(ctx context.Context, q DBTX) (Report, error) {
 	for rows.Next() {
 		var key, category, raw, source string
 		var item Recurring
-		if err := rows.Scan(&key, &item.Account, &item.Currency, &item.Merchant, &category, &item.Last, &raw, &source); err != nil {
+		if err := rows.Scan(&key, &item.id, &item.Account, &item.Currency, &item.Merchant, &category, &item.Last, &raw, &source); err != nil {
 			return report, err
 		}
 		value, err := decimal.Parse(raw)
@@ -96,6 +97,7 @@ func Insights(ctx context.Context, q DBTX) (Report, error) {
 			value = value.Neg()
 		}
 		item.Amount = value.String()
+		item.key = key
 		k := [4]string{key, item.Currency, item.Merchant, direction}
 		series[k] = append(series[k], item)
 	}
@@ -160,10 +162,18 @@ func (b buckets) list() []Month {
 	return result
 }
 
+// Alert points at the transaction that triggered it so Transactions can flag
+// that row.
 type Alert struct {
 	Recurring
-	Kind     string `json:"kind"`
-	Previous string `json:"previous"`
+	Kind       string `json:"kind"`
+	Previous   string `json:"previous"`
+	AccountKey string `json:"accountKey"`
+	ID         string `json:"id"`
+}
+
+func (r *Report) alert(e Recurring, kind, previous string) {
+	r.Alerts = append(r.Alerts, Alert{e, kind, previous, e.key, e.id})
 }
 
 func (r *Report) detect(events []Recurring, income bool) {
@@ -173,7 +183,7 @@ func (r *Report) detect(events []Recurring, income bool) {
 		}
 		prev := events[i-1]
 		if !income && e.Amount == prev.Amount && e.Last-prev.Last <= 86400 {
-			r.Alerts = append(r.Alerts, Alert{e, "Possible duplicate", prev.Amount})
+			r.alert(e, "Possible duplicate", prev.Amount)
 		}
 		if i < 2 {
 			continue
@@ -181,7 +191,7 @@ func (r *Report) detect(events []Recurring, income bool) {
 		e.Cadence = cadence(events[i-2].Last, prev.Last, e.Last)
 		stable := events[i-2].Amount == prev.Amount
 		if !income && stable && e.Cadence != "" && e.Amount != prev.Amount {
-			r.Alerts = append(r.Alerts, Alert{e, "Recurring price change", prev.Amount})
+			r.alert(e, "Recurring price change", prev.Amount)
 		} else if !income && i >= 3 {
 			prior := []float64{}
 			for _, past := range events[max(0, i-9):i] {
@@ -192,7 +202,7 @@ func (r *Report) detect(events []Recurring, income bool) {
 			median := (prior[(len(prior)-1)/2] + prior[len(prior)/2]) / 2
 			n, _ := strconv.ParseFloat(e.Amount, 64)
 			if n >= 2*median {
-				r.Alerts = append(r.Alerts, Alert{e, "Unusual spending", strconv.FormatFloat(median, 'f', -1, 64)})
+				r.alert(e, "Unusual spending", strconv.FormatFloat(median, 'f', -1, 64))
 			}
 		}
 		if i != len(events)-1 || e.Cadence == "" || (!stable && e.Amount != prev.Amount) {

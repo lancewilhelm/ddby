@@ -105,6 +105,20 @@ func TestReviewAndAnomalies(t *testing.T) {
 	if err != nil || len(report.Alerts) != 3 || report.Alerts[0].Kind != "Unusual spending" || report.Alerts[1].Kind != "Possible duplicate" || report.Alerts[2].Kind != "Recurring price change" {
 		t.Fatal(report, err)
 	}
+	if a := report.Alerts[1]; a.AccountKey != "a" || a.ID != "4" {
+		t.Fatal("duplicate alert should point at the second charge", a)
+	}
+	only := [][2]string{}
+	for _, a := range report.Alerts {
+		only = append(only, [2]string{a.AccountKey, a.ID})
+	}
+	flagged, n, _, err := ledger.ListTransactions(ctx, d, ledger.TransactionFilter{Only: only})
+	if err != nil || n != 3 || flagged[0].ID != "5" {
+		t.Fatal(flagged, n, err)
+	}
+	if _, n, _, err := ledger.ListTransactions(ctx, d, ledger.TransactionFilter{Only: [][2]string{}}); err != nil || n != 0 {
+		t.Fatal("an empty Only list should match nothing", n, err)
+	}
 	now := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
 	if !strings.Contains(report.Brief(now, true), "Spending 28") || !strings.Contains(report.Answer("last month", now), "Uncategorized · 28 USD") {
 		t.Fatal(report)

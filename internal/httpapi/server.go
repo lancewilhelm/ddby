@@ -289,7 +289,12 @@ func (s *Server) handleAccountSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleTransactions(w http.ResponseWriter, r *http.Request) {
-	rows, count, clampedOffset, err := ledger.ListTransactions(r.Context(), s.db, filter(r))
+	f, err := s.transactionFilter(r)
+	if err != nil {
+		s.writeInternalError(w, "list flagged transactions", err)
+		return
+	}
+	rows, count, clampedOffset, err := ledger.ListTransactions(r.Context(), s.db, f)
 	if err != nil {
 		s.writeInternalError(w, "list transactions", err)
 		return

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import BriefingsPanel from '../components/BriefingsPanel.vue'
 import { date, money, amount } from '../format.js'
 
 const props = defineProps({ overview: Object })
@@ -66,6 +67,7 @@ watch([from, to], async ([a, b], _, cleanup) => {
       <div class="kicker">The big picture</div>
       <h1 class="mt-1 text-[28px] font-bold tracking-tight">Insights</h1>
     </div>
+    <BriefingsPanel :overview="overview" />
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="loading">Loading reports…</p>
     <template v-else>

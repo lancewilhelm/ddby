@@ -87,7 +87,7 @@ async function action(name, body = {}) {
   <section class="grid min-w-0 gap-3 rounded-lg border bg-muted p-4">
     <h3 class="font-bold">ChatGPT subscription · This browser</h3>
     <p class="text-xs leading-relaxed">
-      Eligible Plus and Pro accounts can use their plan or credits for Review. Suggest sends merchant text. AI
+      Eligible Plus and Pro accounts can use their plan or credits for category suggestions and Ask DDBY. Suggest sends merchant text. AI
       interpretation sends your question, weekly summary and up to 12 months of category totals. No automatic
       switch to paid API keys.
     </p>
@@ -176,7 +176,7 @@ async function action(name, body = {}) {
     >
       <h3 class="font-bold">You’re using your ChatGPT plan</h3>
       <p class="my-4">
-        Eligible AI requests in Review use your plan or credits. You can manage usage in ChatGPT settings.
+        Eligible AI requests from Transactions and Insights use your plan or credits. You can manage usage in ChatGPT settings.
       </p>
       <Button @click="welcome.close()">Got it</Button>
     </dialog>

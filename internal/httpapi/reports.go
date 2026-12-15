@@ -15,6 +15,24 @@ func filter(r *http.Request) ledger.TransactionFilter {
 	offset, _ := strconv.Atoi(q.Get("offset"))
 	return ledger.TransactionFilter{Currency: q.Get("currency"), Account: q.Get("account"), Search: q.Get("search"), Direction: q.Get("direction"), Month: q.Get("month"), Offset: offset, Category: q.Get("category")}
 }
+
+// transactionFilter adds the Flagged view, which lists the transactions that
+// raised a payment alert.
+func (s *Server) transactionFilter(r *http.Request) (ledger.TransactionFilter, error) {
+	f := filter(r)
+	if r.URL.Query().Get("view") != "flagged" {
+		return f, nil
+	}
+	report, err := ledger.Insights(r.Context(), s.db)
+	if err != nil {
+		return f, err
+	}
+	f.Only = make([][2]string, 0, len(report.Alerts))
+	for _, a := range report.Alerts {
+		f.Only = append(f.Only, [2]string{a.AccountKey, a.ID})
+	}
+	return f, nil
+}
 func (s *Server) reports(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/insights", s.wrapAPI(func(w http.ResponseWriter, r *http.Request) {
 		result, err := ledger.Insights(r.Context(), s.db)
@@ -80,7 +98,11 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/api/")
 	var records [][]string
 	if name == "transactions.csv" {
-		f := filter(r)
+		f, err := s.transactionFilter(r)
+		if err != nil {
+			s.writeDomainError(w, err)
+			return
+		}
 		f.All = true
 		rows, _, _, err := ledger.ListTransactions(r.Context(), s.db, f)
 		if err != nil {
