@@ -109,6 +109,7 @@ func New(opts Options) *Server {
 	s.tastyRoutes(mux)
 	s.reports(mux)
 	s.planning(mux)
+	s.cardRoutes(mux)
 	if opts.MCP != nil {
 		mux.HandleFunc("/mcp", s.wrapAPI(opts.MCP))
 	} else {
