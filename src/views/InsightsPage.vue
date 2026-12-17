@@ -79,7 +79,7 @@ watch([from, to], async ([a, b], _, cleanup) => {
           </select>
         </header>
         <p class="text-muted-foreground">
-          Posted activity across all accounts by UTC month. Mark internal payments as Transfer to omit them. Missing months
+          Posted activity across all accounts by UTC month. Mark internal payments as Transfers to omit them. Missing months
           and partial imports can affect totals.
         </p>
         <p v-if="!months.length">No posted activity to show yet.</p>

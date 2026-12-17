@@ -169,7 +169,7 @@ CREATE VIEW IF NOT EXISTS matched_pairs AS
 CREATE VIEW IF NOT EXISTS entries AS
  SELECT t.account_key,t.id,t.posted,t.transacted_at,coalesce(s.amount,t.amount) amount,t.amount original,
  t.description,t.pending,
- coalesce(s.category,CASE WHEN p.peer IS NOT NULL THEN 'Transfer' ELSE coalesce(ac.category,t.category) END) category,
+ coalesce(s.category,CASE WHEN p.peer IS NOT NULL THEN 'Transfers' ELSE coalesce(ac.category,t.category) END) category,
  CASE WHEN s.category IS NOT NULL THEN 'Split' WHEN p.peer IS NOT NULL AND t.source='Unmatched' THEN 'Paired' WHEN ac.id IS NOT NULL THEN 'Automatic' ELSE t.source END source,
  CASE WHEN s.category IS NULL THEN CASE WHEN t.source='Unmatched' THEN p.counterpart ELSE t.matched END END matched
  FROM categorized t LEFT JOIN allocations s USING(account_key,id) LEFT JOIN matched_pairs p USING(account_key,id)
@@ -339,7 +339,8 @@ func ensurePendingColumn(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// Replace both dependent views together when upgrading a pre-automation ledger.
+// Replace both dependent views together when upgrading a pre-automation
+// ledger or one that labels paired transfers with the singular "Transfer".
 func initializeSchema(ctx context.Context, d *sql.DB) error {
 	tx, err := d.BeginTx(ctx, nil)
 	if err != nil {
@@ -347,7 +348,7 @@ func initializeSchema(ctx context.Context, d *sql.DB) error {
 	}
 	defer tx.Rollback()
 	var legacy bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='entries' AND type='view' AND sql NOT LIKE '%automatic_categories%')").Scan(&legacy); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='entries' AND type='view' AND (sql NOT LIKE '%automatic_categories%' OR sql LIKE '%THEN ''Transfer'' ELSE%'))").Scan(&legacy); err != nil {
 		return err
 	}
 	if legacy {

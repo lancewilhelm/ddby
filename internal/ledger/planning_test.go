@@ -39,7 +39,7 @@ func TestTransferPairing(t *testing.T) {
  ('c','3',2,NULL,'10','Transfer',0),('b','4',2,NULL,'10','Transfer',1),
  ('a','5',1,NULL,'-30','Transfer',0),('b','6',600000,NULL,'30','Deposit',0)`)
 	ctx := t.Context()
-	filter := ledger.TransactionFilter{Category: "Transfer"}
+	filter := ledger.TransactionFilter{Category: "Transfers"}
 	rows, n, _, err := ledger.ListTransactions(ctx, d, filter)
 	if err != nil || n != 2 || rows[0].Source != "Paired" || *rows[0].Matched != "Cash" {
 		t.Fatal(rows, err)

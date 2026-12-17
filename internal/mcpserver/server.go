@@ -46,7 +46,7 @@ func New(db *sql.DB, version string) *mcp.Server {
 		rows, count, offset, err := ledger.ListTransactions(ctx, db, ledger.TransactionFilter{Currency: f.Currency, Account: f.Account, Search: f.Search, Month: f.Month, Category: f.Category, Direction: f.Direction, Offset: f.Offset})
 		return map[string]any{"transactions": rows, "count": count, "offset": offset}, err
 	})
-	add(s, "insights", "Monthly cash flow and possible recurring charges. Excludes pending and Transfer across all accounts.", func(ctx context.Context, _ empty) (any, error) { return ledger.Insights(ctx, db) })
+	add(s, "insights", "Monthly cash flow and possible recurring charges. Excludes pending and Transfers across all accounts.", func(ctx context.Context, _ empty) (any, error) { return ledger.Insights(ctx, db) })
 	add(s, "category_rules", "List merchant substring rules in priority order. Manual overrides take precedence.", func(ctx context.Context, _ empty) (any, error) { return ledger.Rules(ctx, db) })
 	add(s, "net_worth_history", "List snapshot IDs, Unix millisecond timestamps and totals.", func(ctx context.Context, _ empty) (any, error) { return ledger.ListNetWorthHistory(ctx, db) })
 	add(s, "net_worth_changes", "Compare two snapshot IDs by account, including changes in inclusion.", func(ctx context.Context, f comparison) (any, error) { return ledger.Changes(ctx, db, f.From, f.To) })
