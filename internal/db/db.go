@@ -222,6 +222,42 @@ CREATE TABLE IF NOT EXISTS imports (
 	kind TEXT NOT NULL,
 	completed_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS card_links (
+ account_key TEXT PRIMARY KEY REFERENCES accounts(key) ON DELETE CASCADE,
+ product TEXT NOT NULL,
+ owner TEXT NOT NULL DEFAULT '',
+ anniversary INTEGER NOT NULL DEFAULT 1 CHECK(anniversary BETWEEN 1 AND 12),
+ fee TEXT
+);
+CREATE TABLE IF NOT EXISTS card_benefit_settings (
+ account_key TEXT NOT NULL REFERENCES card_links(account_key) ON DELETE CASCADE,
+ benefit TEXT NOT NULL,
+ amount TEXT,
+ hidden INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(account_key,benefit)
+);
+CREATE TABLE IF NOT EXISTS card_custom_benefits (
+ id INTEGER PRIMARY KEY,
+ account_key TEXT NOT NULL REFERENCES card_links(account_key) ON DELETE CASCADE,
+ name TEXT NOT NULL,
+ amount TEXT NOT NULL,
+ period TEXT NOT NULL,
+ pattern TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS card_benefit_uses (
+ id INTEGER PRIMARY KEY,
+ account_key TEXT NOT NULL REFERENCES card_links(account_key) ON DELETE CASCADE,
+ benefit TEXT NOT NULL,
+ used_on INTEGER NOT NULL,
+ amount TEXT NOT NULL,
+ note TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS card_credit_rules (
+ account_key TEXT NOT NULL REFERENCES card_links(account_key) ON DELETE CASCADE,
+ description TEXT NOT NULL COLLATE NOCASE,
+ benefit TEXT NOT NULL,
+ PRIMARY KEY(account_key,description)
+);
 `
 
 // Open opens (and initializes if needed) a SQLite database at path (or ":memory:").

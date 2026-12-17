@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/lancewilhelm/ddby/internal/ledger"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -20,6 +21,9 @@ type search struct {
 	Category  string `json:"category,omitempty"`
 	Direction string `json:"direction,omitempty" jsonschema:"in or out"`
 	Offset    int    `json:"offset,omitempty"`
+}
+type cardFilter struct {
+	Owner string `json:"owner,omitempty" jsonschema:"Owner label from owners; empty lists every card"`
 }
 type comparison struct {
 	From int64 `json:"from"`
@@ -49,6 +53,10 @@ func New(db *sql.DB, version string) *mcp.Server {
 	add(s, "insights", "Monthly cash flow and possible recurring charges. Excludes pending and Transfer across all accounts.", func(ctx context.Context, _ empty) (any, error) { return ledger.Insights(ctx, db) })
 	add(s, "category_rules", "List merchant substring rules in priority order. Manual overrides take precedence.", func(ctx context.Context, _ empty) (any, error) { return ledger.Rules(ctx, db) })
 	add(s, "net_worth_history", "List snapshot IDs, Unix millisecond timestamps and totals.", func(ctx context.Context, _ empty) (any, error) { return ledger.ListNetWorthHistory(ctx, db) })
+	add(s, "card_benefits", "List credit cards linked to a product, with each benefit's amount, use and remaining value in its current period. Unix-second period bounds; end 0 means the benefit has not been used in its window. Summary covers the calendar year. Owner filters by the card's owner label.", func(ctx context.Context, f cardFilter) (any, error) {
+		report, err := ledger.CardBenefits(ctx, db, f.Owner, time.Now())
+		return map[string]any{"cards": report.Cards, "summary": report.Summary, "owners": report.Owners, "unsortedCredits": report.Unsorted, "unlinkedCards": report.Candidates}, err
+	})
 	add(s, "net_worth_changes", "Compare two snapshot IDs by account, including changes in inclusion.", func(ctx context.Context, f comparison) (any, error) { return ledger.Changes(ctx, db, f.From, f.To) })
 	return s
 }

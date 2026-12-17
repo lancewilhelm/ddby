@@ -1,0 +1,97 @@
+{
+  "products": [
+    {
+      "id": "amex-platinum",
+      "name": "Amex Platinum",
+      "fee": "895",
+      "accountMatch": [["platinum", "american express"]],
+      "benefits": [
+        { "id": "digital-entertainment", "name": "Digital entertainment", "amount": "25", "period": "monthly", "patterns": ["digital entertainment credit"] },
+        { "id": "resy", "name": "Resy", "amount": "100", "period": "quarterly", "patterns": ["resy credit"] },
+        { "id": "hotel", "name": "Hotel credit", "amount": "300", "period": "semiannual", "patterns": ["hotel credit", "fine hotels"], "detail": "Fine Hotels + Resorts or The Hotel Collection" },
+        { "id": "lululemon", "name": "lululemon", "amount": "75", "period": "quarterly", "patterns": ["lululemon"] },
+        { "id": "uber-cash", "name": "Uber Cash", "amount": "15", "period": "monthly", "monthAmounts": { "12": "35" }, "detail": "Uber Cash doesn't post to your statement, so log it by hand." },
+        { "id": "uber-one", "name": "Uber One", "amount": "120", "period": "annual", "patterns": ["uber one credit"] },
+        { "id": "airline-fee", "name": "Airline fee", "amount": "200", "period": "annual", "patterns": ["airline fee credit", "airline incidental"] },
+        { "id": "clear", "name": "CLEAR Plus", "amount": "209", "period": "annual", "patterns": ["clear plus", "clear credit"] },
+        { "id": "saks", "name": "Saks", "amount": "50", "period": "semiannual", "patterns": ["saks"] },
+        { "id": "walmart-plus", "name": "Walmart+", "amount": "12.95", "period": "monthly", "patterns": ["walmart+", "walmart plus"] },
+        { "id": "equinox", "name": "Equinox", "amount": "300", "period": "annual", "patterns": ["equinox"] },
+        { "id": "oura", "name": "Oura Ring", "amount": "200", "period": "annual", "patterns": ["oura"] },
+        { "id": "global-entry", "name": "Global Entry or TSA PreCheck", "amount": "120", "period": "multiyear", "years": 4, "patterns": ["global entry", "tsa precheck", "tsa pre"] }
+      ]
+    },
+    {
+      "id": "amex-gold",
+      "name": "Amex Gold",
+      "fee": "325",
+      "accountMatch": [["gold card", "american express"]],
+      "benefits": [
+        { "id": "dining", "name": "Dining credit", "amount": "10", "period": "monthly", "patterns": ["dining credit"] },
+        { "id": "uber-cash", "name": "Uber Cash", "amount": "10", "period": "monthly", "detail": "Uber Cash doesn't post to your statement, so log it by hand." },
+        { "id": "resy", "name": "Resy", "amount": "50", "period": "semiannual", "patterns": ["resy credit"] },
+        { "id": "dunkin", "name": "Dunkin’", "amount": "7", "period": "monthly", "patterns": ["dunkin"] }
+      ]
+    },
+    {
+      "id": "amex-green",
+      "name": "Amex Green",
+      "fee": "150",
+      "accountMatch": [["green card", "american express"]],
+      "benefits": [
+        { "id": "clear", "name": "CLEAR Plus", "amount": "209", "period": "annual", "patterns": ["clear plus", "clear credit"] }
+      ]
+    },
+    {
+      "id": "hilton-aspire",
+      "name": "Hilton Honors Aspire",
+      "fee": "550",
+      "accountMatch": [["aspire"]],
+      "benefits": [
+        { "id": "resort", "name": "Hilton resort credit", "amount": "200", "period": "semiannual", "patterns": ["hilton resort credit", "hilton credit"] },
+        { "id": "airline", "name": "Airline credit", "amount": "50", "period": "quarterly", "patterns": ["airline credit", "airline fee credit"] },
+        { "id": "clear", "name": "CLEAR Plus", "amount": "209", "period": "annual", "patterns": ["clear plus", "clear credit"] },
+        { "id": "free-night", "name": "Free night certificate", "amount": "1", "unit": "night", "period": "cardmember", "detail": "Log the night when you book it." }
+      ]
+    },
+    {
+      "id": "chase-sapphire-reserve",
+      "name": "Chase Sapphire Reserve",
+      "fee": "795",
+      "accountMatch": [["sapphire reserve"]],
+      "benefits": [
+        { "id": "travel", "name": "Travel credit", "amount": "300", "period": "cardmember", "patterns": ["travel credit"] },
+        { "id": "the-edit", "name": "The Edit hotel credit", "amount": "250", "period": "semiannual", "patterns": ["the edit"] },
+        { "id": "dining", "name": "Exclusive Tables dining", "amount": "150", "period": "semiannual", "patterns": ["dining credit", "exclusive tables"] },
+        { "id": "stubhub", "name": "StubHub", "amount": "150", "period": "semiannual", "patterns": ["stubhub"] },
+        { "id": "global-entry", "name": "Global Entry or TSA PreCheck", "amount": "120", "period": "multiyear", "years": 4, "patterns": ["global entry", "tsa precheck", "tsa pre"] }
+      ]
+    },
+    {
+      "id": "chase-sapphire-preferred",
+      "name": "Chase Sapphire Preferred",
+      "fee": "95",
+      "accountMatch": [["sapphire preferred"]],
+      "benefits": [
+        { "id": "hotel", "name": "Chase Travel hotel credit", "amount": "50", "period": "cardmember", "patterns": ["hotel credit"] }
+      ]
+    },
+    {
+      "id": "venture-x",
+      "name": "Capital One Venture X",
+      "fee": "395",
+      "accountMatch": [["venture x"]],
+      "benefits": [
+        { "id": "travel", "name": "Capital One Travel credit", "amount": "300", "period": "cardmember", "patterns": ["travel credit"] },
+        { "id": "global-entry", "name": "Global Entry or TSA PreCheck", "amount": "120", "period": "multiyear", "years": 4, "patterns": ["global entry", "tsa precheck", "tsa pre"] }
+      ]
+    },
+    {
+      "id": "custom",
+      "name": "Other card",
+      "fee": "0",
+      "accountMatch": [],
+      "benefits": []
+    }
+  ]
+}
