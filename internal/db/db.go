@@ -70,6 +70,11 @@ CREATE TABLE IF NOT EXISTS category_overrides (
  PRIMARY KEY(account_key,id),
  FOREIGN KEY(account_key,id) REFERENCES transactions(account_key,id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS transaction_notes (
+ account_key TEXT, id TEXT, note TEXT NOT NULL,
+ PRIMARY KEY(account_key,id),
+ FOREIGN KEY(account_key,id) REFERENCES transactions(account_key,id) ON DELETE CASCADE
+);
 CREATE VIEW IF NOT EXISTS categorized AS
  SELECT t.*, coalesce(o.category,r.category,'Uncategorized') category,
  CASE WHEN o.category IS NOT NULL THEN 'Manual' WHEN r.pattern IS NOT NULL THEN 'Rule' ELSE 'Unmatched' END source,
@@ -139,6 +144,15 @@ CREATE TRIGGER IF NOT EXISTS clear_ai_suggestion_override_delete AFTER DELETE ON
 END;
 CREATE TRIGGER IF NOT EXISTS clear_ai_suggestion_split AFTER INSERT ON allocations BEGIN
  DELETE FROM ai_suggestions WHERE account_key=new.account_key AND id=new.id;
+END;
+CREATE TRIGGER IF NOT EXISTS invalidate_ai_suggestion_note AFTER INSERT ON transaction_notes BEGIN
+ DELETE FROM ai_suggestions WHERE account_key=new.account_key AND id=new.id;
+END;
+CREATE TRIGGER IF NOT EXISTS invalidate_ai_suggestion_note_update AFTER UPDATE ON transaction_notes BEGIN
+ DELETE FROM ai_suggestions WHERE account_key=new.account_key AND id=new.id;
+END;
+CREATE TRIGGER IF NOT EXISTS invalidate_ai_suggestion_note_delete AFTER DELETE ON transaction_notes BEGIN
+ DELETE FROM ai_suggestions WHERE account_key=old.account_key AND id=old.id;
 END;
 CREATE TRIGGER IF NOT EXISTS invalidate_ai_suggestion AFTER UPDATE OF description,amount ON transactions
  WHEN old.description<>new.description OR old.amount<>new.amount BEGIN

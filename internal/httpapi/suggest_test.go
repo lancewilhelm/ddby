@@ -79,7 +79,7 @@ func TestBackgroundSuggestPersistsAcrossBatches(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Fatal(err)
 		}
-		var indexed map[string]string
+		var indexed map[string]suggestItem
 		if err := json.Unmarshal([]byte(req.Messages[1].Content), &indexed); err != nil {
 			t.Fatal(err)
 		}
@@ -343,5 +343,88 @@ func TestBackgroundSuggestAuditSeparationAndValidation(t *testing.T) {
 	var count int
 	if err := d.QueryRow("SELECT count(*) FROM ai_suggestions WHERE audit=1").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("expected audit AI suggestion to clear on confirm, got %d (%v)", count, err)
+	}
+}
+
+func TestSuggestSendsNotesWithMerchants(t *testing.T) {
+	d, _, err := db.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.Exec(`INSERT INTO accounts VALUES('a','Checking','Bank','USD','100',NULL,1);
+ INSERT INTO transactions VALUES('a','p1',1,NULL,'-25','PAYPAL *INST XFER',0),('a','p2',2,NULL,'-9','PAYPAL *INST XFER',0),('a','p3',3,NULL,'-14','PAYPAL *INST XFER',0)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := ledger.SetNote(t.Context(), d, ledger.NoteEdit{Account: "a", ID: "p1", Note: "Birthday gift for Sam"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var sent atomic.Value
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Messages []struct{ Content string } `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			return
+		}
+		var indexed map[string]suggestItem
+		if err := json.Unmarshal([]byte(req.Messages[1].Content), &indexed); err != nil {
+			t.Error(err)
+			return
+		}
+		sent.Store(indexed)
+		out := []classification{}
+		for i := 1; i <= len(indexed); i++ {
+			category := "Shopping"
+			if indexed[fmt.Sprint(i)].Note != "" {
+				category = "Gifts & Donations"
+			}
+			out = append(out, classification{Index: i, Category: category, Confidence: "High"})
+		}
+		content, _ := json.Marshal(out)
+		resp, _ := json.Marshal(map[string]any{"message": map[string]string{"content": string(content)}})
+		w.Write(resp)
+	}))
+	defer model.Close()
+
+	s := New(Options{DB: d, AI: integrations.AI{URL: model.URL, Model: "local"}})
+	defer s.Close()
+	body := `{"provider":"server","items":[{"account":"a","id":"p1"},{"account":"a","id":"p2"},{"account":"a","id":"p3"}]}`
+	rec := httptest.NewRecorder()
+	s.ServeHTTP(rec, httptest.NewRequest("POST", "/api/review/suggest", strings.NewReader(body)))
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("expected 202, got %d: %s", rec.Code, rec.Body)
+	}
+	final := waitForSuggest(t, s, func(st SuggestStatus) bool { return !st.Running })
+	if !final.Done || final.Total != 2 {
+		t.Fatalf("expected one noted and one plain group, got %+v", final)
+	}
+	indexed, _ := sent.Load().(map[string]suggestItem)
+	want := map[string]suggestItem{"1": {Merchant: "PAYPAL *INST XFER", Note: "Birthday gift for Sam"}, "2": {Merchant: "PAYPAL *INST XFER"}}
+	if fmt.Sprint(indexed) != fmt.Sprint(want) {
+		t.Fatalf("model received %v, want %v", indexed, want)
+	}
+
+	items, err := ledger.Inbox(t.Context(), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, item := range items {
+		got[item.ID] = item.AICategory + "|" + item.Note
+	}
+	if got["p1"] != "Gifts & Donations|Birthday gift for Sam" || got["p2"] != "Shopping|" || got["p3"] != "Shopping|" {
+		t.Fatalf("unexpected suggestions %v", got)
+	}
+
+	// Changing a note discards the estimate that was made without it.
+	if err := ledger.SetNote(t.Context(), d, ledger.NoteEdit{Account: "a", ID: "p2", Note: "Phone case"}); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := d.QueryRow("SELECT count(*) FROM ai_suggestions WHERE id='p2'").Scan(&left); err != nil || left != 0 {
+		t.Fatalf("note change left %d estimates (%v)", left, err)
 	}
 }

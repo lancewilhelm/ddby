@@ -158,6 +158,7 @@ type TransactionRow struct {
 	AccountName  string  `json:"account_name"`
 	Institution  string  `json:"institution"`
 	Currency     string  `json:"currency"`
+	Note         string  `json:"note"`
 }
 
 // TransactionFilter specifies query parameters for GET /api/transactions.
@@ -735,8 +736,8 @@ func ListTransactions(ctx context.Context, q DBTX, filter TransactionFilter) ([]
 	}
 	if filter.Search != "" {
 		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.ToLower(filter.Search))
-		where = append(where, `LOWER(t.description) LIKE ? ESCAPE '\'`)
-		params = append(params, "%"+escaped+"%")
+		where = append(where, `(LOWER(t.description) LIKE ? ESCAPE '\' OR LOWER(coalesce(n.note,'')) LIKE ? ESCAPE '\')`)
+		params = append(params, "%"+escaped+"%", "%"+escaped+"%")
 	}
 	switch filter.Direction {
 	case "in":
@@ -771,7 +772,7 @@ func ListTransactions(ctx context.Context, q DBTX, filter TransactionFilter) ([]
 	}
 
 	var count int
-	if err := q.QueryRowContext(ctx, fmt.Sprintf("SELECT COUNT(*) FROM entries t %s", clause), params...).Scan(&count); err != nil {
+	if err := q.QueryRowContext(ctx, fmt.Sprintf("SELECT COUNT(*) FROM entries t LEFT JOIN transaction_notes n USING(account_key,id) %s", clause), params...).Scan(&count); err != nil {
 		return nil, 0, 0, err
 	}
 
@@ -790,9 +791,11 @@ func ListTransactions(ctx context.Context, q DBTX, filter TransactionFilter) ([]
 	queryParams := append(params, limit, offset)
 	rows, err := q.QueryContext(ctx, fmt.Sprintf(`
 		SELECT t.account_key, t.id, t.posted, t.transacted_at, t.amount, t.description, t.pending,
-		       a.name AS account_name, a.institution, a.currency,t.category,t.source,t.matched,t.original
+		       a.name AS account_name, a.institution, a.currency,t.category,t.source,t.matched,t.original,
+		       coalesce(n.note,'')
 		FROM entries t
 		JOIN accounts a ON a.key = t.account_key
+		LEFT JOIN transaction_notes n ON n.account_key = t.account_key AND n.id = t.id
 		%s
 		ORDER BY t.pending DESC, t.posted DESC, t.id DESC,t.account_key,t.category
 		LIMIT ? OFFSET ?
@@ -810,7 +813,7 @@ func ListTransactions(ctx context.Context, q DBTX, filter TransactionFilter) ([]
 		)
 		if err := rows.Scan(
 			&row.AccountKey, &row.ID, &row.Posted, &transactedAt, &row.Amount, &row.Description, &row.Pending,
-			&row.AccountName, &row.Institution, &row.Currency, &row.Category, &row.Source, &row.Matched, &row.Original,
+			&row.AccountName, &row.Institution, &row.Currency, &row.Category, &row.Source, &row.Matched, &row.Original, &row.Note,
 		); err != nil {
 			return nil, 0, 0, err
 		}

@@ -58,8 +58,16 @@ func (s *Server) suggestStatus() SuggestStatus {
 	return s.suggestJob.status()
 }
 
+// suggestItem is one entry sent to the model. Transactions that share a
+// merchant and note get one estimate, so a note splits its transaction from the
+// rest of that merchant's group.
+type suggestItem struct {
+	Merchant string `json:"merchant"`
+	Note     string `json:"note,omitempty"`
+}
+
 func batchClassifyTask() string {
-	return `Classify each numbered merchant. Return only a JSON array of objects like [{"index":1,"category":"Groceries","confidence":"High"}]. Include each index once. Confidence must be High for unambiguous merchants, Medium for likely matches, Low for ambiguous names. Use Other if unsure. Do not assume a transfer from a payment processor alone. Use only these categories: ` + strings.Join(ledger.StandardCategories, ", ")
+	return `Classify each numbered transaction by its merchant. Some transactions also have a note that the account holder wrote about what the purchase was for. When a note is present, treat it as the best evidence of the category, even for a payment processor such as PayPal or Venmo, and give High confidence when the note is clear. Return only a JSON array of objects like [{"index":1,"category":"Groceries","confidence":"High"}]. Include each index once. Confidence must be High for unambiguous merchants, Medium for likely matches, Low for ambiguous names. Use Other if unsure. Do not assume a transfer from a payment processor alone. Use only these categories: ` + strings.Join(ledger.StandardCategories, ", ")
 }
 
 func validateSuggestModel(ai integrations.AI, provider, expected string, configErr error) (int, string) {
@@ -102,9 +110,11 @@ func (s *Server) startSuggest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	query := `SELECT description FROM entries WHERE account_key=? AND id=? AND pending=0 AND source='Unmatched'`
+	query := `SELECT e.description,coalesce(n.note,'') FROM entries e LEFT JOIN transaction_notes n USING(account_key,id)
+ WHERE e.account_key=? AND e.id=? AND e.pending=0 AND e.source='Unmatched'`
 	if input.Audit {
-		query = `SELECT description FROM entries WHERE account_key=? AND id=? AND pending=0 AND source IN ('Manual','Automatic','Rule')`
+		query = `SELECT e.description,coalesce(n.note,'') FROM entries e LEFT JOIN transaction_notes n USING(account_key,id)
+ WHERE e.account_key=? AND e.id=? AND e.pending=0 AND e.source IN ('Manual','Automatic','Rule')`
 	}
 	stmt, err := s.db.PrepareContext(r.Context(), query)
 	if err != nil {
@@ -114,8 +124,8 @@ func (s *Server) startSuggest(w http.ResponseWriter, r *http.Request) {
 	defer stmt.Close()
 
 	seenItems := make(map[[2]string]struct{}, len(input.Items))
-	groups := make(map[string][][2]string)
-	merchants := make([]string, 0)
+	groups := make(map[suggestItem][][2]string)
+	merchants := make([]suggestItem, 0)
 	for _, item := range input.Items {
 		k := [2]string{item.Account, item.ID}
 		if item.Account == "" || item.ID == "" {
@@ -125,8 +135,8 @@ func (s *Server) startSuggest(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		seenItems[k] = struct{}{}
-		var desc string
-		err := stmt.QueryRowContext(r.Context(), item.Account, item.ID).Scan(&desc)
+		var desc, note string
+		err := stmt.QueryRowContext(r.Context(), item.Account, item.ID).Scan(&desc, &note)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
@@ -134,8 +144,8 @@ func (s *Server) startSuggest(w http.ResponseWriter, r *http.Request) {
 			s.writeDomainError(w, err)
 			return
 		}
-		merchant := ledger.Merchant(desc)
-		if merchant == "" {
+		merchant := suggestItem{Merchant: ledger.Merchant(desc), Note: note}
+		if merchant.Merchant == "" {
 			continue
 		}
 		if _, exists := groups[merchant]; !exists {
@@ -172,7 +182,7 @@ func (s *Server) startSuggest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, status)
 }
 
-func (s *Server) runSuggestJob(job *suggestJob, ctx context.Context, planPath, expectedProvider string, merchants []string, groups map[string][][2]string) {
+func (s *Server) runSuggestJob(job *suggestJob, ctx context.Context, planPath, expectedProvider string, merchants []suggestItem, groups map[suggestItem][][2]string) {
 	defer func() {
 		job.cancel()
 		s.suggestMu.Lock()
@@ -212,7 +222,7 @@ func (s *Server) runSuggestJob(job *suggestJob, ctx context.Context, planPath, e
 
 		end := min(offset+12, len(merchants))
 		batch := merchants[offset:end]
-		indexed := make(map[int]string, len(batch))
+		indexed := make(map[int]suggestItem, len(batch))
 		for i, m := range batch {
 			indexed[i+1] = m
 		}

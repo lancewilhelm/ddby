@@ -1,6 +1,7 @@
 <script setup>
 import CategoryInput from '@/components/CategoryInput.vue'
 import CategoryBadge from './CategoryBadge.vue'
+import NoteEditor from './NoteEditor.vue'
 import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { ArrowDownLeft, ArrowUpRight, Check, Sparkles } from '@lucide/vue'
@@ -29,7 +30,7 @@ const suggesting = computed(() => suggestState.value.running)
 const hasAISuggestions = computed(() => props.data.items.some((i) => Boolean(i.aiCategory)))
 const progress = computed(() => {
   if (!suggestState.value.running) return ''
-  const counts = `${suggestState.value.completed} of ${suggestState.value.total} merchants reviewed`
+  const counts = `${suggestState.value.completed} of ${suggestState.value.total} reviewed`
   if (suggestState.value.audit !== props.audit) {
     return `${suggestState.value.audit ? 'Audit' : 'Inbox'} AI suggestions running: ${counts}`
   }
@@ -103,7 +104,9 @@ const filtered = computed(() => {
     if (month && new Date(i.posted * 1000).toISOString().slice(0, 7) !== month) return false
     if (
       query &&
-      ![i.description, i.name, i.category, draft(i).category].some((v) => v.toLowerCase().includes(query))
+      ![i.description, i.name, i.category, draft(i).category, i.note || ''].some((v) =>
+        v.toLowerCase().includes(query),
+      )
     )
       return false
     if (confidence === 'Automatic') return i.source === 'Automatic'
@@ -137,18 +140,23 @@ function markEdited(i) {
 async function suggest(single) {
   if (busy.value || suggesting.value) return
   const items = single ? [single] : eligible.value.slice(0, 5000)
-  const names = [...new Set(items.map((item) => item.merchant).filter(Boolean))]
-  if (!names.length) return
+  // Transactions that share a merchant and note get one estimate, matching the server's grouping.
+  const named = items.filter((item) => item.merchant)
+  const groups = new Set(named.map((item) => JSON.stringify([item.merchant, item.note || ''])))
+  const notes = new Set(named.filter((item) => item.note).map((item) => item.note)).size
+  if (!groups.size) return
   const provider = props.data.aiProvider
   if (
     !single &&
     !confirm(
       'Send ' +
-        names.length +
-        ' distinct merchant names to ' +
+        new Set(named.map((item) => item.merchant)).size +
+        ' distinct merchant names' +
+        (notes ? ` and ${notes} ${notes === 1 ? 'note' : 'notes'}` : '') +
+        ' to ' +
         props.destination +
         ' in ' +
-        Math.ceil(names.length / 12) +
+        Math.ceil(groups.size / 12) +
         ' requests? This continues in the background if you leave the page and may use plan allowance or API credits. Suggestions stay unsaved until you approve them.',
     )
   )
@@ -179,6 +187,12 @@ async function stop() {
   } finally {
     stopping.value = false
   }
+}
+function saveNote(edit) {
+  return run(async () => {
+    await read('note', edit, 'PUT')
+    await props.refresh()
+  })
 }
 function clearEstimates() {
   if (busy.value || suggesting.value || !confirm('Discard unsaved AI suggestions?')) return
@@ -269,7 +283,8 @@ const canApprove = (item) =>
         match, including transfers. Other and non-transfer categories on payment-like descriptions stay at Medium.
         AI skips high-confidence local matches. AI confidence is an estimate.
         <template v-if="data.ai">
-          Only merchant names go to {{ destination }}. Suggest all skips edits and prior estimates. Suggestions
+          Only merchant names and your notes go to {{ destination }}. Adding or changing a note discards that
+          transaction's AI estimate so that you can suggest it again with the note. Suggest all skips edits and prior estimates. Suggestions
           continue in the background if you leave the page and stay unsaved until you approve them.
         </template>
         Review splits and paired transfers from the All view.
@@ -298,7 +313,7 @@ const canApprove = (item) =>
       </TableRow>
     </TableHeader>
     <TableBody>
-      <TableRow v-for="item in filtered.slice(0, limit)" :key="key(item)" class="align-top">
+      <TableRow v-for="item in filtered.slice(0, limit)" :key="key(item)" class="group align-top">
         <TableCell class="pl-5">
           <div class="flex min-w-44 items-center gap-3">
             <span
@@ -318,6 +333,7 @@ const canApprove = (item) =>
               <small v-if="item.merchant && item.merchant !== item.description.toUpperCase()" class="text-xs">{{
                 item.merchant
               }}</small>
+              <NoteEditor :item="item" :disabled="busy" @save="saveNote" />
             </span>
           </div>
         </TableCell>
