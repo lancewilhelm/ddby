@@ -12,6 +12,7 @@ export const router = createRouter({
     { path: '/activity', name: 'activity', component: () => import('./views/ActivityPage.vue') },
     { path: '/', name: 'overview', component: OverviewPage },
     { path: '/accounts', name: 'accounts', component: AccountsPage },
+    { path: '/cards', name: 'cards', component: () => import('./views/CardsPage.vue') },
     { path: '/transactions', name: 'transactions', component: () => import('./views/TransactionsPage.vue') },
   ],
   scrollBehavior: () => ({ top: 0 }),
