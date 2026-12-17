@@ -71,6 +71,17 @@ func (s *Server) reports(mux *http.ServeMux) {
 		}
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	}))
+	mux.HandleFunc("PUT /api/note", s.wrapAPI(func(w http.ResponseWriter, r *http.Request) {
+		var edit ledger.NoteEdit
+		if !decodeJSONBody(w, r, &edit) {
+			return
+		}
+		if err := ledger.SetNote(r.Context(), s.db, edit); err != nil {
+			s.writeDomainError(w, err)
+			return
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
+	}))
 	mux.HandleFunc("GET /api/transactions.csv", s.wrapAPI(s.export))
 	mux.HandleFunc("GET /api/net-worth.csv", s.wrapAPI(s.export))
 }
@@ -109,9 +120,9 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 			s.writeDomainError(w, err)
 			return
 		}
-		records = append(records, []string{"Date (UTC)", "Account", "Institution", "Description", "Category", "Amount", "Currency", "Pending"})
+		records = append(records, []string{"Date (UTC)", "Account", "Institution", "Description", "Category", "Amount", "Currency", "Pending", "Note"})
 		for _, t := range rows {
-			records = append(records, []string{time.Unix(t.Posted, 0).UTC().Format(time.RFC3339), cell(t.AccountName), cell(t.Institution), cell(t.Description), cell(t.Category), numeric(t.Amount), cell(t.Currency), strconv.Itoa(t.Pending)})
+			records = append(records, []string{time.Unix(t.Posted, 0).UTC().Format(time.RFC3339), cell(t.AccountName), cell(t.Institution), cell(t.Description), cell(t.Category), numeric(t.Amount), cell(t.Currency), strconv.Itoa(t.Pending), cell(t.Note)})
 		}
 	} else {
 		rows, err := ledger.ListNetWorthHistory(r.Context(), s.db)

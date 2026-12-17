@@ -19,6 +19,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { watchTransactions } from '../transactions.js'
 import { uncategorized } from '../categories.js'
 import CategoryEditor from '../components/CategoryEditor.vue'
+import NoteEditor from '../components/NoteEditor.vue'
 import { date, amount, money } from '../format.js'
 import { suggestTick, syncSuggest } from '../review-suggest.js'
 import { read } from '../workspace.js'
@@ -206,6 +207,23 @@ async function save(edit) {
     emit('error', e.message)
   }
 }
+async function saveNote(edit) {
+  try {
+    const res = await fetch('/api/note', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(edit),
+    })
+    if (!res.ok) throw new Error((await res.json()).error)
+    for (const row of transactions.value) {
+      if (row.account_key === edit.account && row.id === edit.id) row.note = edit.note
+    }
+    // A new note discards that transaction's AI estimate, so Review needs fresh data.
+    loadReview()
+  } catch (e) {
+    emit('error', e.message)
+  }
+}
 function changed() {
   if (offset.value) offset.value = 0
   else refresh()
@@ -240,7 +258,7 @@ const views = computed(() => [
       <div class="flex flex-wrap items-center justify-between gap-3 p-4">
         <div class="relative min-w-0 flex-1 basis-56 sm:max-w-xs">
           <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input v-model="search" placeholder="Search transactions" aria-label="Search transactions" class="px-9" />
+          <Input v-model="search" placeholder="Search transactions and notes" aria-label="Search transactions and notes" class="px-9" />
           <Button
             v-if="search"
             variant="ghost"
@@ -382,7 +400,7 @@ const views = computed(() => [
             <TableRow
               v-for="item in transactions"
               :key="`${item.account_key}-${item.id}-${item.category}`"
-              :class="{ 'text-muted-foreground': item.pending }"
+              :class="['group', { 'text-muted-foreground': item.pending }]"
             >
               <TableCell class="pl-5">
                 <div class="flex min-w-52 items-center gap-3">
@@ -409,6 +427,7 @@ const views = computed(() => [
                       >
                     </small>
                     <small v-if="item.merchant !== item.description.toUpperCase()" class="text-xs">{{ item.merchant }}</small>
+                    <NoteEditor v-if="!item.pending" :item="item" @save="saveNote" />
                   </span>
                 </div>
               </TableCell>

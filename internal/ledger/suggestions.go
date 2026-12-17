@@ -18,6 +18,7 @@ type Suggestion struct {
 	ID           string `json:"id"`
 	Merchant     string `json:"merchant"`
 	Description  string `json:"description"`
+	Note         string `json:"note,omitempty"`
 	Category     string `json:"category"`
 	Source       string `json:"source"`
 	Confidence   string `json:"confidence"`
@@ -63,8 +64,9 @@ func ReviewItems(ctx context.Context, q DBTX, audit bool) ([]Suggestion, error) 
 	if audit {
 		auditInt = 1
 	}
-	rows, err := q.QueryContext(ctx, `SELECT e.account_key,e.id,a.name,e.description,e.category,e.source,a.currency,e.amount,e.posted,t.rowid,coalesce(ac.approvals,0),coalesce(ais.category,''),coalesce(ais.confidence,'')
+	rows, err := q.QueryContext(ctx, `SELECT e.account_key,e.id,a.name,e.description,e.category,e.source,a.currency,e.amount,e.posted,t.rowid,coalesce(ac.approvals,0),coalesce(ais.category,''),coalesce(ais.confidence,''),coalesce(n.note,'')
  FROM entries e JOIN accounts a ON a.key=e.account_key JOIN transactions t USING(account_key,id)
+ LEFT JOIN transaction_notes n USING(account_key,id)
  LEFT JOIN automatic_categories ac USING(account_key,id)
  LEFT JOIN ai_suggestions ais ON ais.account_key=e.account_key AND ais.id=e.id AND ais.audit=?
  WHERE e.pending=0 AND ((? AND e.source IN ('Manual','Automatic','Rule')) OR (NOT ? AND e.source='Unmatched'))
@@ -76,7 +78,7 @@ func ReviewItems(ctx context.Context, q DBTX, audit bool) ([]Suggestion, error) 
 	items := []Suggestion{}
 	for rows.Next() {
 		var s Suggestion
-		if err := rows.Scan(&s.Account, &s.ID, &s.Name, &s.Description, &s.Category, &s.Source, &s.Currency, &s.Amount, &s.Posted, &s.row, &s.Approvals, &s.AICategory, &s.AIConfidence); err != nil {
+		if err := rows.Scan(&s.Account, &s.ID, &s.Name, &s.Description, &s.Category, &s.Source, &s.Currency, &s.Amount, &s.Posted, &s.row, &s.Approvals, &s.AICategory, &s.AIConfidence, &s.Note); err != nil {
 			return nil, err
 		}
 		s.Merchant = Merchant(s.Description)
