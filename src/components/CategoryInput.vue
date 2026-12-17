@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   ComboboxRoot,
   ComboboxAnchor,
@@ -15,7 +15,21 @@ defineOptions({ inheritAttrs: false })
 const props = defineProps({ categories: Array, class: String, disabled: Boolean, filter: Boolean })
 const model = defineModel({ type: String, required: true })
 const open = ref(false)
-const matches = computed(() => (open.value ? categoryMatches(props.categories, model.value) : []))
+// A prefilled value, such as a transaction's current category, would hide every
+// other option. Show the full list until the user types after opening the menu.
+const typed = ref(false)
+// Sync flush resets before the input listener runs when typing reopens the menu.
+watch(
+  open,
+  (value) => {
+    if (value) typed.value = false
+  },
+  { flush: 'sync' },
+)
+const matches = computed(() => {
+  if (!open.value) return []
+  return typed.value ? categoryMatches(props.categories, model.value) : props.categories
+})
 const custom = computed(
   () =>
     !props.filter &&
@@ -28,7 +42,7 @@ const custom = computed(
 function chooseFirst(event) {
   if (!open.value || event.isComposing || event.defaultPrevented) return
   event.preventDefault()
-  const first = matches.value[0]
+  const first = typed.value && matches.value[0]
   if (first) model.value = first
   open.value = false
 }
@@ -50,6 +64,8 @@ function chooseFirst(event) {
         v-bind="$attrs"
         v-model="model"
         :disabled="disabled"
+        @input="typed = true"
+        @focus="$event.target.select()"
         maxlength="80"
         spellcheck="false"
         class="h-10 w-full min-w-0 rounded-md border-2 border-input bg-card px-3 py-1 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 md:text-sm"
