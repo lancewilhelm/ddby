@@ -5,3 +5,10 @@ export function money(value, currency = 'USD') {
   catch { return `${number.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${currency}` }
 }
 export function amount(value, currency) { return `${Number(value) > 0 ? '+' : Number(value) < 0 ? '−' : ''}${money(Math.abs(Number(value)), currency)}` }
+export function compactMoney(value, currency) {
+  return new Intl.NumberFormat('en-US', {
+    ...(/^[a-z]{3}$/i.test(currency) ? { style: 'currency', currency } : {}),
+    notation: 'compact',
+    maximumFractionDigits: 2,
+  }).format(value)
+}

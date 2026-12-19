@@ -47,6 +47,8 @@
   --success-ink: #365329;
   --positive: #47802b;
   --chart-line: #7855dd;
+  --chart-income: #7857e9;
+  --chart-spending: #059669;
 }
 
 .dark {
@@ -85,6 +87,7 @@
   --success-ink: #d3fb62;
   --positive: #b8ec72;
   --chart-line: #c7b0ff;
+  --chart-income: #8f6df0;
 }
 
 @theme inline {
@@ -130,6 +133,8 @@
   --color-success: var(--success);
   --color-success-ink: var(--success-ink);
   --color-positive: var(--positive);
+  --color-chart-income: var(--chart-income);
+  --color-chart-spending: var(--chart-spending);
 
   --shadow-brutal-sm: 2px 2px 0 var(--hard-shadow);
   --shadow-brutal: 4px 4px 0 var(--hard-shadow);

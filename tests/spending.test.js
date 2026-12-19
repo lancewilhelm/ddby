@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { series, comparisonDay, previousMonth, plotSeries } from '../src/spending.js'
+import { axisTop, pastYear, series, comparisonDay, previousMonth, plotSeries } from '../src/spending.js'
 
 const now = Date.parse('2026-12-13T12:00Z')
 const imports = [{ start: Date.parse('2024-02-01') / 1000, end: now / 1000 }]
@@ -46,4 +46,19 @@ test('December 1–11 overlaps November 13–30 without creating zero-spend date
   const restored = series({ month: '2026-11', dailySpending: { 3: '10', 13: '20' } }, ranges, now)
   assert.deepEqual(comparisonDay(dec, restored), [11, 11])
   assert.equal(plotSeries(restored, false).values[11].toString(), '10')
+})
+
+test('the past year ends with the current month and keeps empty months', () => {
+  const rows = ['2026-12', '2026-10', '2026-01', '2025-12'].map((month) => ({ month }))
+  const year = pastYear(rows, [{ start: Date.parse('2026-01-15') / 1000, end: now / 1000 }], now)
+  assert.equal(year.length, 12)
+  assert.deepEqual([year[0].month, year[11].month], ['2026-01', '2026-12'])
+  assert.deepEqual(year.filter((m) => m.row).map((m) => m.month), ['2026-01', '2026-10', '2026-12'])
+  assert.deepEqual(year.filter((m) => m.coverage?.partial).map((m) => m.month), ['2026-01'])
+  assert.deepEqual(year.filter((m) => m.current).map((m) => m.month), ['2026-12'])
+})
+test('axis tops cover the peak in four round steps', () => {
+  assert.equal(axisTop(5123), 8000)
+  assert.equal(axisTop(4000), 4000)
+  assert.ok(axisTop(0) > 0)
 })

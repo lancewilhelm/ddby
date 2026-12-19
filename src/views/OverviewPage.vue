@@ -7,6 +7,8 @@ import { RouterLink } from 'vue-router'
 import { date, money } from '../format.js'
 import { accountTypeLabel } from '../account-types.js'
 import SpendingCard from '../components/SpendingCard.vue'
+import MonthlyChart from '../components/MonthlyChart.vue'
+import { restoreOrder } from '../layout.js'
 import NetWorthChart from '../components/NetWorthChart.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -14,21 +16,17 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 
-const names = { totals:'Balances', chart:'Net worth chart', categories:'Spend by category', spending:'Spending', accounts:'Account list', history:'Import history' }
+const names = { totals:'Balances', chart:'Net worth chart', categories:'Spend by category', spending:'Spending', monthly:'Monthly activity', accounts:'Account list', history:'Import history' }
 const balanceNames = { net:'Tracked net worth', assets:'Assets & credits', liabilities:'Liabilities' }
 const editing = ref(false)
 const layout = ref(Object.keys(names))
 const balanceOrder = ref(Object.keys(balanceNames))
 const hidden = ref([])
 const saveFailed = ref(false)
-function restore(order, labels) {
-  const saved = Array.isArray(order) ? order.filter(k => typeof k === 'string' && Object.hasOwn(labels, k)) : []
-  return [...new Set([...saved, ...Object.keys(labels)])]
-}
 try {
   const stored = JSON.parse(localStorage.getItem('ddby-layout'))
-  layout.value = restore(stored?.order, names)
-  balanceOrder.value = restore(stored?.balances, balanceNames)
+  layout.value = restoreOrder(stored?.order, names)
+  balanceOrder.value = restoreOrder(stored?.balances, balanceNames)
   if (Array.isArray(stored?.hidden)) hidden.value = stored.hidden.filter(k => Object.hasOwn(names, k))
 } catch {}
 watch([layout, hidden, balanceOrder], () => {
@@ -46,7 +44,7 @@ const props = defineProps({ overview: { type: Object, required: true }, loading:
 defineEmits(['sync', 'history'])
 const months = ref(null)
 const spendingError = ref('')
-const showSpending = computed(() => !hidden.value.includes('categories') || !hidden.value.includes('spending'))
+const showSpending = computed(() => ['categories', 'spending', 'monthly'].some(k => !hidden.value.includes(k)))
 watch([() => props.overview, () => props.loading, showSpending], async ([, loading, visible], _, cleanup) => {
   if (loading || !visible) return
   const controller = new AbortController()
@@ -178,6 +176,8 @@ const orderedStats = computed(() => balanceOrder.value.map(id => stats[id]))
     <SpendingCard v-if="widget==='categories' || widget==='spending'" :categories="widget==='categories'"
       :months="months" :imports="complete" :error="spendingError"
       :next-dates="overview.configured ? nextDates : ''" :busy="busy" @history="$emit('history')" />
+
+    <MonthlyChart v-if="widget==='monthly'" :months="months" :imports="complete" :error="spendingError" />
 
     <!-- Accounts -->
     <section v-if="widget==='accounts'" class="space-y-4 pt-4">
