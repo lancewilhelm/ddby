@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
-import { money } from '../format.js'
-import { comparisonDay, monthName, previousMonth, series, plotSeries } from '../spending.js'
+import { compactMoney, money } from '../format.js'
+import { axisTop, comparisonDay, monthName, previousMonth, series, plotSeries } from '../spending.js'
 
 const props = defineProps({ row: Object, rows: Array, imports: Array, nextDates: String, busy: String })
 defineEmits(['select', 'history'])
@@ -44,19 +44,7 @@ const delta = computed(() => {
   if (!comparison.value || !primaryTotal.value || !otherTotal.value) return null
   return primaryTotal.value.minus(otherTotal.value)
 })
-const scale = computed(() => {
-  const peak = Math.max(1, Number(props.row.spending), Number(other.value?.spending ?? 0))
-  const unit = 10 ** Math.floor(Math.log10(peak / 4))
-  return Math.ceil(peak / 4 / unit) * unit * 4
-})
-const tick = computed(
-  () =>
-    new Intl.NumberFormat('en-US', {
-      ...(/^[a-z]{3}$/i.test(props.row.currency) ? { style: 'currency', currency: props.row.currency } : {}),
-      notation: 'compact',
-      maximumFractionDigits: 2,
-    }),
-)
+const scale = computed(() => axisTop(Math.max(Number(props.row.spending), Number(other.value?.spending ?? 0))))
 const x = (day) => (day / days.value) * 100
 const y = (value) => 100 - (Number(value) / scale.value) * 100
 function points(data) {
@@ -195,7 +183,7 @@ const valueText = computed(() =>
       </div>
     </div>
     <div class="flex h-48 flex-col justify-between text-[11px] text-muted-foreground sm:h-60">
-      <span v-for="i in 5" :key="i" class="leading-none">{{ tick.format((scale * (5 - i)) / 4) }}</span>
+      <span v-for="i in 5" :key="i" class="leading-none">{{ compactMoney((scale * (5 - i)) / 4, row.currency) }}</span>
     </div>
   </div>
   <div v-if="elapsed" class="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">

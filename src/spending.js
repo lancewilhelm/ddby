@@ -56,3 +56,22 @@ export function plotSeries(data, elapsed) {
     offset,
   }
 }
+
+// The 12 calendar months ending with the current UTC month, oldest first.
+// Months without posted activity stay in the list with a null row.
+export function pastYear(rows, imports, now = Date.now()) {
+  const current = new Date(now).toISOString().slice(0, 7)
+  const months = [current]
+  while (months.length < 12) months.unshift(previousMonth(months[0]))
+  return months.map((month) => {
+    const row = rows.find((item) => item.month === month) ?? null
+    return { month, row, current: month === current, coverage: row && series(row, imports, now) }
+  })
+}
+
+// Round a chart's top value up so that its four gridlines land on short numbers.
+export function axisTop(peak) {
+  const step = Math.max(1, peak) / 4
+  const unit = 10 ** Math.floor(Math.log10(step))
+  return Math.ceil(step / unit) * unit * 4
+}
