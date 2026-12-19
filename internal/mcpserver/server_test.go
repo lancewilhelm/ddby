@@ -28,7 +28,7 @@ func TestReadOnlyTools(t *testing.T) {
 	}
 	defer cs.Close()
 	tools, err := cs.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) != 7 {
+	if err != nil || len(tools.Tools) != 8 {
 		t.Fatal(tools, err)
 	}
 	for _, tool := range tools.Tools {

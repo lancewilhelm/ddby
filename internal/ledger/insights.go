@@ -39,15 +39,56 @@ type totals struct {
 	categories map[string]decimal.Decimal
 }
 
-func cadence(a, b, c int64) string {
-	for _, period := range []struct {
-		low, high int64
-		name      string
-	}{{6, 8, "Weekly"}, {13, 15, "Every two weeks"}, {26, 35, "Monthly"}, {80, 100, "Quarterly"}, {350, 380, "Yearly"}} {
-		matches := func(d int64) bool { return d >= period.low*86400 && d <= period.high*86400 }
-		if matches(b-a) && matches(c-b) {
-			return period.name
+const day = 86400
+
+type period struct {
+	low, high int64 // the gap between two charges, in days
+	name      string
+	perYear   int
+	grace     int64 // days past the expected date before a charge counts as missed
+}
+
+var periods = []period{
+	{6, 8, "Weekly", 52, 4},
+	{13, 15, "Every two weeks", 26, 4},
+	{26, 35, "Monthly", 12, 10},
+	{80, 100, "Quarterly", 4, 10},
+	{350, 380, "Yearly", 1, 15},
+}
+
+func periodOf(gap int64) *period {
+	for i, p := range periods {
+		if gap >= p.low*day && gap <= p.high*day {
+			return &periods[i]
 		}
+	}
+	return nil
+}
+
+func periodNamed(name string) *period {
+	for i := range periods {
+		if periods[i].name == name {
+			return &periods[i]
+		}
+	}
+	return nil
+}
+
+// after returns the next expected date. Months keep the day of the month where
+// it exists, so January 31 is followed by the last day of February.
+func (p period) after(posted int64) int64 {
+	if p.perYear > 12 {
+		return posted + int64(364/p.perYear)*day
+	}
+	at := time.Unix(posted, 0).UTC()
+	first := at.AddDate(0, 12/p.perYear, 1-at.Day())
+	end := first.AddDate(0, 1, -1).Day()
+	return first.AddDate(0, 0, min(at.Day(), end)-1).Unix()
+}
+
+func cadence(a, b, c int64) string {
+	if p := periodOf(b - a); p != nil && p == periodOf(c-b) {
+		return p.name
 	}
 	return ""
 }
@@ -75,15 +116,15 @@ func Insights(ctx context.Context, q DBTX) (Report, error) {
 		if err != nil {
 			return report, err
 		}
-		day := time.Unix(item.Last, 0).UTC()
-		month := monthly.add(day.Format("2006-01"), item.Currency, category, value)
+		posted := time.Unix(item.Last, 0).UTC()
+		month := monthly.add(posted.Format("2006-01"), item.Currency, category, value)
 		if value.IsNegative() {
 			if month.daily == nil {
 				month.daily = map[int]decimal.Decimal{}
 			}
-			month.daily[day.Day()] = month.daily[day.Day()].Add(value.Neg())
+			month.daily[posted.Day()] = month.daily[posted.Day()].Add(value.Neg())
 		}
-		weekly.add(WeekStart(day).Format(time.DateOnly), item.Currency, category, value)
+		weekly.add(WeekStart(posted).Format(time.DateOnly), item.Currency, category, value)
 		if source == "Split" || value.IsZero() {
 			continue
 		}

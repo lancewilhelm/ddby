@@ -118,6 +118,7 @@ func New(opts Options) *Server {
 	s.reports(mux)
 	s.planning(mux)
 	s.cardRoutes(mux)
+	s.subscriptionRoutes(mux)
 	mux.HandleFunc("/mcp", s.wrapAPI(s.serveMCP))
 	mux.HandleFunc("POST /api/settings/agents", s.wrapAPI(s.saveAgentAccess))
 	mux.HandleFunc("DELETE /api/settings/agents", s.wrapAPI(s.saveAgentAccess))

@@ -103,9 +103,19 @@ The 18 standard categories are Financial, Entertainment, Dining & Drinks, Grocer
 
 Use **Export CSV** to download all transactions that match the current filters across all pages. The history export on **Insights** includes every recorded snapshot and its totals by currency. Spreadsheet-sensitive text may have a leading apostrophe.
 
-**Insights** groups posted activity by UTC month and currency across all imported accounts, including those excluded from net worth. Income includes all inflows, including refunds. Spending includes all outflows. Savings is the difference. Mark both sides of transfers and card payments as **Transfers** (or the earlier **Transfer**) to omit them from cash flow and recurring expenses. Expand a month to inspect spending by category. Missing months are omitted. Partial imports can skew these figures.
+**Insights** groups posted activity by UTC month and currency across all imported accounts, including those excluded from net worth. Income includes all inflows, including refunds. Spending includes all outflows. Savings is the difference. Mark both sides of transfers and card payments as **Transfers** (or the earlier **Transfer**) to omit them from cash flow and the planning calendar. Expand a month to inspect spending by category. Missing months are omitted. Partial imports can skew these figures.
 
-Possible recurring expenses require three consecutive debits with the same account, currency and normalized merchant. At least two adjacent amounts must match. Both gaps must fit the same range in days, either 6–8, 13–15, 26–35, 80–100 or 350–380. This can miss variable bills and can include old subscriptions. Check the last payment date.
+**Subscriptions** lists charges that keep coming back and what they cost per month and per year. Each item is one series of charges at a merchant on one account. Two plans with different prices at the same merchant are separate items. DDBY suggests a possible subscription in three cases:
+
+- The merchant is a known service, such as Netflix or Spotify, or its description mentions a subscription or membership. One charge is enough.
+- Two charges have the same price and are one month, quarter or year apart, with no other charges at that merchant.
+- Three charges come at a regular interval, with at least two adjacent equal amounts.
+
+The last two rules skip Dining & Drinks, Groceries and transfers, so categorizing transactions removes false matches. With a single charge, the cadence is a guess. Select **Confirm** to count an item in your total, then correct how often it renews if needed. Select **Not a subscription** to dismiss it, or **Add** to pick a charge that DDBY missed. Decisions stay with the series as new charges arrive, including after a price change. A replacement card with a new account starts a new series.
+
+An item shows **Stopped?** and leaves the total when its next charge is overdue by more than 4 days for weekly and two-week cadences, 10 days for monthly and quarterly, or 15 days for yearly. DDBY measures this against the last time that account received data. Refunds and statement credits do not reduce the amounts.
+
+The planning calendar and the `insights` MCP tool use their own, stricter rule. They do not read your decisions on **Subscriptions**. A recurring expense there requires three consecutive debits with the same account, currency and normalized merchant. At least two adjacent amounts must match. Both gaps must fit the same range in days, either 6–8, 13–15, 26–35, 80–100 or 350–380. This can miss variable bills.
 
 Compare any two snapshots to see which accounts changed net worth. The comparison uses each snapshot's settings and treats a missing or excluded account as a zero contribution.
 
@@ -208,7 +218,7 @@ For a one-time backup while DDBY runs, use `docker exec ddby /app/ddby backup` o
 
 ## Connect an MCP client
 
-DDBY offers seven read-only tools. They read the same ledger as the dashboard. They cannot sync, modify categories or retrieve the SimpleFIN access file. Clients can see financial records and may send them to their model provider. Connect only trusted clients.
+DDBY offers eight read-only tools. They read the same ledger as the dashboard. They cannot sync, modify categories or retrieve the SimpleFIN access file. Clients can see financial records and may send them to their model provider. Connect only trusted clients.
 
 | Tool | Result |
 | --- | --- |
@@ -218,6 +228,7 @@ DDBY offers seven read-only tools. They read the same ledger as the dashboard. T
 | `category_rules` | Merchant phrases in matching order |
 | `insights` | Monthly totals, category spending and possible recurring expenses |
 | `net_worth_history` | Snapshot IDs, timestamps and totals |
+| `subscriptions` | Confirmed, possible and dismissed subscriptions with amount, cadence and yearly cost |
 | `net_worth_changes` | Account contributions for snapshot IDs `from` and `to` |
 
 ### Local stdio
