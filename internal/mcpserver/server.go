@@ -2,7 +2,6 @@ package mcpserver
 
 import (
 	"context"
-	"crypto/subtle"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -61,14 +60,9 @@ func New(db *sql.DB, version string) *mcp.Server {
 	return s
 }
 
-func HTTP(s *mcp.Server, token string) http.HandlerFunc {
-	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
-	return func(w http.ResponseWriter, r *http.Request) {
-		if len(token) < 32 || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
-			w.Header().Set("WWW-Authenticate", "Bearer")
-			http.Error(w, "Unauthorized", 401)
-			return
-		}
-		h.ServeHTTP(w, r)
-	}
+// HTTP serves MCP without checking who is calling. The caller must require a
+// token first. That token also stops DNS rebinding, so the SDK's loopback check
+// is off: it would reject a reverse proxy on the same computer.
+func HTTP(s *mcp.Server) http.Handler {
+	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: true})
 }

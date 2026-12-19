@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { ChartNoAxesCombined, ExternalLink, Landmark, Sparkles, RefreshCw } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { read } from '../workspace.js'
+import AgentAccess from '../components/AgentAccess.vue'
 import ChatGPTPlan from '../components/ChatGPTPlan.vue'
 import SimpleFinSetup from '../components/SimpleFinSetup.vue'
 import TastytradeSetup from '../components/TastytradeSetup.vue'
@@ -105,7 +106,7 @@ async function save(remove = false) {
     <div>
       <h1 class="text-[28px] font-bold tracking-[-0.04em]">Settings</h1>
       <p class="mt-1 text-muted-foreground">
-        Bank connections and API settings are shared. ChatGPT and appearance apply to this browser.
+        Bank connections, API settings and agent access are shared. ChatGPT and appearance apply to this browser.
       </p>
     </div>
     <Card class="min-w-0 gap-0 divide-y p-0">
@@ -264,6 +265,7 @@ async function save(remove = false) {
         </div>
         <p v-else-if="ai" class="text-muted-foreground">Shared AI is off. Local calculations still work.</p>
       </section>
+      <AgentAccess v-if="settings" :access="settings.agents" @update="settings.agents = $event" />
       <section v-if="settings" class="grid gap-2 p-4 sm:p-6">
         <label class="flex items-center justify-between gap-3 font-heading text-base font-bold">
           Categorize new transactions on sync

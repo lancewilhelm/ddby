@@ -1,8 +1,6 @@
 package mcpserver
 
 import (
-	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/lancewilhelm/ddby/internal/db"
@@ -17,23 +15,6 @@ func TestReadOnlyTools(t *testing.T) {
 	}
 	defer d.Close()
 	s := New(d, "test")
-	token := strings.Repeat("x", 32)
-	h := HTTP(s, token)
-	for _, auth := range []string{"", "Bearer wrong", "Bearer " + token} {
-		req := httptest.NewRequest("POST", "http://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`))
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept", "application/json, text/event-stream")
-		req.Header.Set("Authorization", auth)
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		if auth == "Bearer "+token {
-			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "transactions") {
-				t.Fatal(rec.Code, rec.Body)
-			}
-		} else if rec.Code != 401 {
-			t.Fatal(rec.Code)
-		}
-	}
 	a, b := mcp.NewInMemoryTransports()
 	session, err := s.Connect(ctx, a, nil)
 	if err != nil {

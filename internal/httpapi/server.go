@@ -32,7 +32,9 @@ type Options struct {
 	Tasty          tastytrade.Client
 	AI             integrations.AI
 	Interval       time.Duration
-	MCP            http.HandlerFunc
+	MCP            http.Handler
+	MCPFile        string
+	MCPToken       string
 	DB             *sql.DB
 	WebFS          fs.FS
 	AccessFile     string
@@ -51,6 +53,9 @@ type Server struct {
 	tasty          tastytrade.Client
 	ai             integrations.AI
 	interval       time.Duration
+	mcp            http.Handler
+	mcpFile        string
+	mcpToken       string
 	db             *sql.DB
 	webFS          fs.FS
 	accessFile     string
@@ -90,6 +95,9 @@ func New(opts Options) *Server {
 
 	jobCtx, jobCancel := context.WithCancel(context.Background())
 	s := &Server{aiFile: opts.AIFile, tastyFile: opts.TastyFile, tasty: opts.Tasty, ai: opts.AI, interval: opts.Interval,
+		mcp:            opts.MCP,
+		mcpFile:        opts.MCPFile,
+		mcpToken:       opts.MCPToken,
 		db:             opts.DB,
 		webFS:          opts.WebFS,
 		accessFile:     opts.AccessFile,
@@ -110,11 +118,9 @@ func New(opts Options) *Server {
 	s.reports(mux)
 	s.planning(mux)
 	s.cardRoutes(mux)
-	if opts.MCP != nil {
-		mux.HandleFunc("/mcp", s.wrapAPI(opts.MCP))
-	} else {
-		mux.HandleFunc("/mcp", http.NotFound)
-	}
+	mux.HandleFunc("/mcp", s.wrapAPI(s.serveMCP))
+	mux.HandleFunc("POST /api/settings/agents", s.wrapAPI(s.saveAgentAccess))
+	mux.HandleFunc("DELETE /api/settings/agents", s.wrapAPI(s.saveAgentAccess))
 	mux.HandleFunc("GET /api/activity", s.wrapAPI(s.activity))
 	mux.HandleFunc("GET /api/health", s.wrapAPI(s.handleHealth))
 	mux.HandleFunc("GET /api/overview", s.wrapAPI(s.handleOverview))
