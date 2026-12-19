@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { ChartNoAxesCombined, Landmark, Sparkles, RefreshCw } from '@lucide/vue'
+import { ChartNoAxesCombined, ExternalLink, Landmark, Sparkles, RefreshCw } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { read } from '../workspace.js'
 import ChatGPTPlan from '../components/ChatGPTPlan.vue'
@@ -135,7 +135,14 @@ async function save(remove = false) {
           <SimpleFinSetup v-if="!overview.configured && simpleOpen" :connect="connect" />
           <p v-if="overview.configured" class="text-muted-foreground">
             Use <RouterLink class="font-semibold text-violet-ink underline" to="/">Overview</RouterLink> to sync
-            accounts or import earlier transactions.
+            accounts or import earlier transactions. If a bank needs you to sign in again,
+            <a
+              href="https://beta-bridge.simplefin.org/my-account"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="font-semibold text-violet-ink underline"
+              >reconnect it in SimpleFIN Bridge<ExternalLink class="ml-1 inline size-3.5" /></a
+            >.
           </p>
         </section>
         <section class="grid gap-4 p-4 sm:p-6">

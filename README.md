@@ -57,7 +57,7 @@ In the Unraid WebGUI, go to **Docker** → **Add Container** (switch **Advanced 
 
 ### Connect SimpleFIN (or migrate existing data)
 
-**Fresh setup** — Open **Settings → Set up SimpleFIN** on a trusted connection such as HTTPS, localhost or your private Tailscale network. Select [Get a setup token from SimpleFIN Bridge](https://bridge.simplefin.org/simplefin/create), paste the one-time token into DDBY and select **Connect SimpleFIN**. Then select **Overview → Sync accounts**. If scheduled sync is enabled, it can also run automatically.
+**Fresh setup** — Open **Settings → Set up SimpleFIN** on a trusted connection such as HTTPS, localhost or your private Tailscale network. Select [Get a setup token from SimpleFIN Bridge](https://bridge.simplefin.org/simplefin/create), paste the one-time token into DDBY and select **Connect SimpleFIN**. Then select **Overview → Sync accounts**. If scheduled sync is enabled, it can also run automatically. If a bank later needs you to sign in again, follow the SimpleFIN Bridge link in **Settings** to reconnect it.
 
 DDBY saves the access URL on the server with owner-only permissions. The form only appears before setup and cannot replace existing credentials. Anyone who can reach an unconfigured dashboard can initiate setup, so restrict access before starting DDBY. If migrating an existing ledger, follow the migration steps below instead.
 
