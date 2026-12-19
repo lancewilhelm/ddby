@@ -62,6 +62,7 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 	}
 	ai, provider, err := s.modelConfig()
 	writeJSON(w, 200, map[string]any{
+		"agents":         s.agentStatus(),
 		"ai":             map[string]any{"enabled": ai.Enabled(), "provider": provider, "model": ai.Model, "error": err != nil},
 		"autoCategorize": auto,
 		"chatgpt":        s.planStatus(r),

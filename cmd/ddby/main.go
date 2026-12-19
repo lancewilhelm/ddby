@@ -151,12 +151,9 @@ func runServer(cfg config.Config) error {
 		return fmt.Errorf("open embedded web assets: %w", err)
 	}
 
-	var remote http.HandlerFunc
-	if token := strings.TrimSpace(os.Getenv("MCP_TOKEN")); token != "" {
-		if len(token) < 32 {
-			return errors.New("MCP_TOKEN needs at least 32 characters")
-		}
-		remote = mcpserver.HTTP(mcpserver.New(sqlDB, version), token)
+	mcpToken := strings.TrimSpace(os.Getenv("MCP_TOKEN"))
+	if mcpToken != "" && len(mcpToken) < 32 {
+		return errors.New("MCP_TOKEN needs at least 32 characters")
 	}
 	var interval time.Duration
 	if raw := os.Getenv("SYNC_INTERVAL"); raw != "" {
@@ -172,7 +169,10 @@ func runServer(cfg config.Config) error {
 		AIFile:    filepath.Join(filepath.Dir(cfg.SimpleFINAccessFile), "ai-settings.json"),
 		TastyFile: filepath.Join(filepath.Dir(cfg.SimpleFINAccessFile), "tastytrade-access"),
 		Tasty:     tastytrade.Client{Secret: strings.TrimSpace(os.Getenv("TASTYTRADE_CLIENT_SECRET")), RefreshToken: strings.TrimSpace(os.Getenv("TASTYTRADE_REFRESH_TOKEN"))},
-		AI:        integrations.AIConfig(), MCP: remote, Interval: interval,
+		AI:        integrations.AIConfig(), Interval: interval,
+		MCP:        mcpserver.HTTP(mcpserver.New(sqlDB, version)),
+		MCPFile:    filepath.Join(filepath.Dir(cfg.SimpleFINAccessFile), "mcp-token"),
+		MCPToken:   mcpToken,
 		DB:         sqlDB,
 		WebFS:      webFS,
 		AccessFile: cfg.SimpleFINAccessFile,

@@ -208,12 +208,13 @@ For a one-time backup while DDBY runs, use `docker exec ddby /app/ddby backup` o
 
 ## Connect an MCP client
 
-DDBY offers six read-only tools. They read the same ledger as the dashboard. They cannot sync, modify categories or retrieve the SimpleFIN access file. Clients can see financial records and may send them to their model provider. Connect only trusted clients.
+DDBY offers seven read-only tools. They read the same ledger as the dashboard. They cannot sync, modify categories or retrieve the SimpleFIN access file. Clients can see financial records and may send them to their model provider. Connect only trusted clients.
 
 | Tool | Result |
 | --- | --- |
 | `accounts` | Account keys, balances, settings and tracked totals |
 | `transactions` | 50 rows per page with optional `account`, `currency`, `month`, `direction`, `search`, `category` and `offset` filters |
+| `card_benefits` | Credit card benefits with the amount used and remaining, with an optional `owner` filter |
 | `category_rules` | Merchant phrases in matching order |
 | `insights` | Monthly totals, category spending and possible recurring expenses |
 | `net_worth_history` | Snapshot IDs, timestamps and totals |
@@ -236,7 +237,13 @@ Start the updated web server once to initialize the schema. Then configure your 
 
 ### Remote Streamable HTTP
 
-Set `MCP_TOKEN` to a private random value of at least 32 characters, for example the output of `openssl rand -hex 32`. Restart DDBY and configure a client that supports custom authorization headers with the URL `https://your-private-host/mcp` and header `Authorization: Bearer <your token>`. The server must be running. Use a private TLS reverse proxy that forwards only the exact `/mcp` route and preserves the authorization header. The token only protects MCP. The dashboard and its API still trust the LAN. Leave the variable unset to disable the HTTP endpoint.
+Open **Settings → Agent access** and select **Create token**. The change applies immediately. DDBY shows the token once, with the address and steps for Claude Code, Codex, Skishes and other agents. Copy it before you leave the page. **Create new token** replaces it and disconnects agents that use the old one. **Turn off** disables the HTTP endpoint.
+
+DDBY stores only a hash of the token, in `mcp-token` next to the SimpleFIN access file. The token only protects MCP. The dashboard and its API still trust the LAN, so anyone who can open the dashboard can also create or replace the token.
+
+Agents send the header `Authorization: Bearer <your token>` to `/mcp` on the server. Plain HTTP does not encrypt the token, so use Tailscale or a private TLS reverse proxy. A proxy that is only for agents should forward the exact `/mcp` route and preserve the authorization header.
+
+To manage the token on the server instead, set `MCP_TOKEN` to a private random value of at least 32 characters, for example the output of `openssl rand -hex 32`, and restart DDBY. It takes priority over a token from Settings, which then cannot change it.
 
 Ask your client to list the tools, then try “Show my last three months of cash flow by currency.” An AI client can suggest rules for unmatched transactions. You decide which rules to enter in DDBY.
 
