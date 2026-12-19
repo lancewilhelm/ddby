@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { CalendarDays, CreditCard, Settings, Menu, ChartColumn, History, CircleAlert, Landmark, TriangleAlert, LayoutDashboard, Monitor, Moon, Sun, WalletCards, X } from '@lucide/vue'
+import { CalendarDays, CreditCard, Settings, Menu, ChartColumn, History, CircleAlert, Landmark, TriangleAlert, LayoutDashboard, Monitor, Moon, Repeat, Sun, WalletCards, X } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -46,6 +46,7 @@ const navItems = [
   { to: '/accounts', name: 'accounts', label: 'Accounts', icon: Landmark },
   { to: '/transactions', name: 'transactions', label: 'Transactions', icon: WalletCards },
   { to: '/cards', name: 'cards', label: 'Cards', icon: CreditCard },
+  { to: '/subscriptions', name: 'subscriptions', label: 'Subscriptions', icon: Repeat },
   { to: '/insights', name: 'insights', label: 'Insights', icon: ChartColumn },
   { to: '/planning', name: 'planning', label: 'Planning', icon: CalendarDays },
   { to: '/activity', name: 'activity', label: 'Sync activity', icon: History },

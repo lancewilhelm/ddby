@@ -56,6 +56,10 @@ func New(db *sql.DB, version string) *mcp.Server {
 		report, err := ledger.CardBenefits(ctx, db, f.Owner, time.Now())
 		return map[string]any{"cards": report.Cards, "summary": report.Summary, "owners": report.Owners, "unsortedCredits": report.Unsorted, "unlinkedCards": report.Candidates}, err
 	})
+	add(s, "subscriptions", "List confirmed, possible and dismissed subscriptions with their latest amount, cadence and yearly cost. Possible ones are guesses the user has not reviewed. Active is false once an expected charge is missing. Totals cover active ones. Dates are Unix seconds.", func(ctx context.Context, _ empty) (any, error) {
+		report, err := ledger.Subscriptions(ctx, db, time.Now())
+		return map[string]any{"subscriptions": report.Subscriptions, "totals": report.Totals}, err
+	})
 	add(s, "net_worth_changes", "Compare two snapshot IDs by account, including changes in inclusion.", func(ctx context.Context, f comparison) (any, error) { return ledger.Changes(ctx, db, f.From, f.To) })
 	return s
 }

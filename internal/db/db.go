@@ -258,6 +258,14 @@ CREATE TABLE IF NOT EXISTS card_credit_rules (
  benefit TEXT NOT NULL,
  PRIMARY KEY(account_key,description)
 );
+CREATE TABLE IF NOT EXISTS subscription_marks (
+ account_key TEXT NOT NULL,
+ id TEXT NOT NULL,
+ status TEXT NOT NULL CHECK(status IN ('confirmed','dismissed')),
+ cadence TEXT NOT NULL DEFAULT '',
+ PRIMARY KEY(account_key,id),
+ FOREIGN KEY(account_key,id) REFERENCES transactions(account_key,id) ON DELETE CASCADE
+);
 `
 
 // Open opens (and initializes if needed) a SQLite database at path (or ":memory:").

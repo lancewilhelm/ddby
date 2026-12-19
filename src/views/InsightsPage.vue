@@ -1,12 +1,11 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { Card } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import BriefingsPanel from '../components/BriefingsPanel.vue'
-import { date, money, amount } from '../format.js'
+import { money, amount } from '../format.js'
 
 const props = defineProps({ overview: Object })
-const report = ref({ months: [], recurring: [] })
+const report = ref({ months: [] })
 const snapshots = ref([])
 const currency = ref('')
 const from = ref(null),
@@ -118,25 +117,6 @@ watch([from, to], async ([a, b], _, cleanup) => {
             </div>
           </details>
         </template>
-      </Card>
-      <Card class="min-w-0 gap-3 p-5">
-        <h2>Possible subscriptions & recurring expenses</h2>
-        <p class="text-muted-foreground">
-          Three charges at regular intervals share a merchant and account, with at least two consecutive equal amounts. Check the last date for
-          payments that may have stopped.
-        </p>
-        <p v-if="!report.recurring.length">No repeating charges found yet.</p>
-        <div
-          v-for="(r, i) in report.recurring"
-          :key="i"
-          class="flex flex-wrap items-center justify-between gap-2 border-t pt-3"
-        >
-          <div class="min-w-0">
-            <strong class="break-words">{{ r.merchant }}</strong>
-            <p class="text-xs text-muted-foreground">{{ r.account }} · Last paid {{ date(r.last) }}</p>
-          </div>
-          <Badge variant="violet">{{ r.cadence }}</Badge><strong>{{ money(r.amount, r.currency) }} {{ r.currency }}</strong>
-        </div>
       </Card>
       <Card class="min-w-0 gap-3 p-5">
         <header class="flex flex-wrap justify-between gap-2">

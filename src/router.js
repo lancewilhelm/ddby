@@ -13,6 +13,7 @@ export const router = createRouter({
     { path: '/', name: 'overview', component: OverviewPage },
     { path: '/accounts', name: 'accounts', component: AccountsPage },
     { path: '/cards', name: 'cards', component: () => import('./views/CardsPage.vue') },
+    { path: '/subscriptions', name: 'subscriptions', component: () => import('./views/SubscriptionsPage.vue') },
     { path: '/transactions', name: 'transactions', component: () => import('./views/TransactionsPage.vue') },
   ],
   scrollBehavior: () => ({ top: 0 }),
